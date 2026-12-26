@@ -1,0 +1,13 @@
+Package {
+    name: "scar"
+    entry: "scar.main"
+    toolchain: "0.0.23"
+    ffi: Ffi {
+        symbols: ["sw_*"]
+        linux: Link {
+            c_sources: ["host.c"]
+            c_flags: ["-std=gnu17", "-Wall", "-Wextra"]
+            libs: ["webkit2gtk-4.1", "javascriptcoregtk-4.1", "gtk-3", "gdk-3", "json-glib-1.0", "gio-2.0", "gobject-2.0", "glib-2.0", "cairo"]
+        }
+    }
+}

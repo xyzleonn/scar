@@ -1,0 +1,42 @@
+namespace scar
+
+test "a loaded page shows plain line ends and saving keeps the file's own" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/n/p")?
+        std.sys.write_text("/n/p/a.md", "one\r\ntwo\r\nthree\r\n")?
+        let r = PageRef { project: "p", page: "a" }
+        let doc = load_doc("/n", r)?
+        assert doc.text == "one\ntwo\nthree\n"
+        let saved = save_doc("/n", r, doc.disk, "one\nTWO\nthree\nfour\n", false)?
+        assert saved is .Saved(_)
+        assert std.sys.Fs.read_text("/n/p/a.md")? == "one\r\nTWO\r\nthree\r\nfour\r\n"
+    }
+}
+
+test "saving never replaces a change made outside, unless forced" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/n/p")?
+        std.sys.write_text("/n/p/a.md", "mine\n")?
+        let r = PageRef { project: "p", page: "a" }
+        let doc = load_doc("/n", r)?
+        std.sys.write_text("/n/p/a.md", "theirs\n")?
+        let saved = save_doc("/n", r, doc.disk, "mine, edited\n", false)?
+        assert saved is .Conflict
+        assert std.sys.Fs.read_text("/n/p/a.md")? == "theirs\n"
+        let forced = save_doc("/n", r, doc.disk, "mine, edited\n", true)?
+        assert forced is .Saved(_)
+        assert std.sys.Fs.read_text("/n/p/a.md")? == "mine, edited\n"
+        // What was there before is kept in the page's history.
+        assert states("/n", r)?.len() == 1
+    }
+}
+
+test "a conflict copy gets a free name next to the page" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/n/p")?
+        std.sys.write_text("/n/p/a.md", "x\n")?
+        let r = PageRef { project: "p", page: "a" }
+        assert save_copy("/n", r, "first\n")?.page == "a (conflict)"
+        assert save_copy("/n", r, "second\n")?.page == "a (conflict 2)"
+    }
+}

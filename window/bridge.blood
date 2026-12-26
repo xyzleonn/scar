@@ -1,0 +1,279 @@
+namespace scar
+
+priv extern service Screen {
+    fn init(views: [u8], notes: [u8]) -> i32 = "sw_init"
+    fn next(mut output: [u8]) -> i64 = "sw_next"
+    fn display(json: [u8]) = "sw_display"
+    fn copy(text: [u8]) = "sw_copy"
+    fn browse(url: [u8]) = "sw_browse"
+    fn ask(prompt: [u8]) = "sw_ask"
+    fn ask_stop() = "sw_ask_stop"
+    fn quit() = "sw_quit"
+    fn shutdown() = "sw_shutdown"
+}
+
+/// One thing the view or the host asks for.
+@derive(std.Json)
+priv struct Request {
+    op: str
+    page: str = ""
+    text: str = ""
+    to: str = ""
+    line: u64 = 0
+    force: bool = false
+}
+
+/// One thing for the view to show. `kind` says which fields count.
+@derive(std.Json)
+priv struct Reply {
+    kind: str
+    page: str = ""
+    text: str = ""
+    root: str = ""
+    projects: Vec<str> = []
+    pages: Vec<str> = []
+    hits: Vec<Hit> = []
+    items: Vec<Dated> = []
+    number: u64 = 0
+}
+
+priv struct Desk {
+    root: str
+    /// `project/page` of the page in the editor, "" for none.
+    open: str = ""
+    /// The open file's bytes as last read or written.
+    disk: str = ""
+    /// What the editor holds that could not be saved.
+    unsaved: str = ""
+    stuck: bool = false
+    /// An outside change offered to the editor and not yet taken over.
+    offered: str = ""
+}
+
+priv fn show(reply: Reply) needs { Screen } {
+    Screen.display(std.bytes.of_str(std.json.encode(reply)))
+}
+
+priv fn say(message: str) needs { Screen } {
+    show(Reply { kind: "say", text: message.clone() })
+}
+
+priv fn send_tree(d: Desk) needs { Screen, std.sys.Fs } fails { std.sys.IoError } {
+    let found = listing(d.root, "")?
+    let names = [ "${r.project}/${r.page}" for r in found.pages ]
+    show(Reply { kind: "tree", projects: projects(d.root)?, pages: move names, page: d.open.clone(), root: d.root.clone() })
+}
+
+priv fn open_page(mut d: Desk, name: str, line: u64) needs { Screen, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NoteError } {
+    // Text that could not be saved must not vanish with the page it was typed on.
+    keep_apart(mut d)?
+    let r = parse_ref(name)?
+    let doc = load_doc(d.root, r)?
+    d.open = "${r.project}/${r.page}"
+    d.disk = doc.disk.clone()
+    d.stuck = false
+    let back = backlinks(d.root, r)?
+    show(Reply { kind: "page", page: d.open.clone(), text: doc.text.clone(), pages: back.pages.clone(), number: line })
+}
+
+priv fn save(mut d: Desk, name: str, text: str, force: bool) needs { Screen, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NoteError } {
+    if d.open.is_empty() || name != d.open { return }
+    d.unsaved = text.clone()
+    d.stuck = true
+    let done = save_doc(d.root, parse_ref(name)?, d.disk, text, force)?
+    match done {
+        .Saved(bytes) => {
+            d.disk = bytes.clone()
+            d.stuck = false
+            show(Reply { kind: "saved", page: name.clone() })
+        }
+        .Conflict => { show(Reply { kind: "conflict", page: name.clone() }) }
+    }
+}
+
+/// Unsaved text that found no way into its page gets a page of its own.
+priv fn keep_apart(mut d: Desk) needs { Screen, std.sys.Fs } fails { std.sys.IoError, NoteError } {
+    if !d.stuck { return }
+    let copy = save_copy(d.root, parse_ref(d.open)?, d.unsaved)?
+    d.stuck = false
+    say("Your text is in ${copy.project}/${copy.page}")
+}
+
+/// Offers the editor a change made outside. The baseline for saving moves only once the
+/// editor says it took the change ("adopt"), so unsaved text can never overwrite it.
+priv fn look_again(mut d: Desk) needs { Screen, std.sys.Fs } fails { std.sys.IoError, std.Malformed, NoteError } {
+    if d.open.is_empty() || d.stuck { return }
+    let r = parse_ref(d.open)?
+    if !std.sys.Fs.exists(path_of(d.root, r)?)? { return }
+    let now = read_page(d.root, r)?
+    if now != d.disk {
+        let doc = load_doc(d.root, r)?
+        d.offered = doc.disk.clone()
+        show(Reply { kind: "changed", page: d.open.clone(), text: doc.text.clone() })
+    }
+}
+
+priv fn close_page(mut d: Desk) {
+    d.open = ""
+    d.disk = ""
+    d.stuck = false
+}
+
+priv fn handle(mut d: Desk, request: Request) needs { Screen, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NoteError } {
+    match request.op {
+        "ready" => {
+            send_tree(d)?
+            if !d.open.is_empty() { open_page(mut d, d.open.clone(), 0)? }
+        }
+        "tree" => { send_tree(d)? }
+        "tick" => {
+            look_again(mut d)?
+            send_tree(d)?
+        }
+        "open" => {
+            open_page(mut d, request.page, request.line)?
+            send_tree(d)?
+        }
+        "save" => { save(mut d, request.page, request.text, request.force)? }
+        "adopt" => {
+            if request.page == d.open && !d.offered.is_empty() { d.disk = d.offered.clone() }
+        }
+        "keepMine" => {
+            keep_apart(mut d)?
+            open_page(mut d, d.open.clone(), 0)?
+            send_tree(d)?
+        }
+        "create" => {
+            let r = parse_ref(request.page)?
+            require_linkable(r)?
+            new_page(d.root, r, request.text)?
+            open_page(mut d, request.page, 0)?
+            send_tree(d)?
+        }
+        "daily" => {
+            let day = today_iso()
+            let r = PageRef { project: "journal", page: day.clone() }
+            if !std.sys.Fs.exists(path_of(d.root, r)?)? { new_page(d.root, r, "# $day\n\n")? }
+            open_page(mut d, "journal/$day", 0)?
+            send_tree(d)?
+        }
+        "newProject" => {
+            require_linkable(PageRef { project: request.page.clone(), page: "x" })?
+            std.sys.Fs.make_dir_all("${d.root}/${request.page}")?
+            send_tree(d)?
+        }
+        "delete" => {
+            keep_apart(mut d)?
+            let _kept = delete_page(d.root, parse_ref(request.page)?)?
+            if request.page == d.open {
+                close_page(mut d)
+                show(Reply { kind: "closed" })
+            }
+            send_tree(d)?
+        }
+        "move" => {
+            keep_apart(mut d)?
+            let links = move_page(d.root, parse_ref(request.page)?, parse_ref(request.to)?)?
+            let was_open = request.page == d.open
+            if was_open { close_page(mut d) }
+            if was_open { open_page(mut d, request.to, 0)? } else { look_again(mut d)? }
+            send_tree(d)?
+            if links > 0 { say("Links updated on $links pages") }
+        }
+        "renameProject" => {
+            keep_apart(mut d)?
+            let links = rename_project(d.root, request.page, request.to)?
+            let prefix = "${request.page}/"
+            if d.open.starts_with(prefix) {
+                let next = "${request.to}/${d.open[prefix.len()..d.open.len()]}"
+                close_page(mut d)
+                open_page(mut d, next, 0)?
+            }
+            send_tree(d)?
+            if links > 0 { say("Links updated on $links pages") }
+        }
+        "search" => {
+            let found = search(d.root, "", request.text)?
+            show(Reply { kind: "hits", hits: found.hits.slice(0, std.num.min(found.hits.len(), 200)), text: request.text.clone() })
+        }
+        "tasks" => {
+            let found = all_tasks(d.root, "", false)?
+            show(Reply { kind: "hits", hits: found.hits.clone(), text: request.text.clone() })
+        }
+        "toggle" => {
+            let _done = toggle_task(d.root, parse_ref(request.page)?, request.line)?
+            look_again(mut d)?
+        }
+        "recent" => { show(Reply { kind: "recent", items: recent_pages(d.root, "")? }) }
+        "trash" => { show(Reply { kind: "trash", items: trashed(d.root)? }) }
+        "untrash" => {
+            untrash(d.root, parse_ref(request.page)?)?
+            open_page(mut d, request.page, 0)?
+            send_tree(d)?
+        }
+        "history" => { show(Reply { kind: "history", page: request.page.clone(), pages: states(d.root, parse_ref(request.page)?)? }) }
+        "restore" => {
+            restore(d.root, parse_ref(request.page)?, request.text)?
+            open_page(mut d, request.page, 0)?
+        }
+        "ask" => { Screen.ask(std.bytes.of_str(request.text)) }
+        "askStop" => { Screen.ask_stop() }
+        "answer" => { show(Reply { kind: "answer", text: request.text.clone() }) }
+        "askFailed" => { show(Reply { kind: "askFailed", text: request.text.clone() }) }
+        "copy" => { Screen.copy(std.bytes.of_str(request.text)) }
+        "browse" => { Screen.browse(std.bytes.of_str(request.text)) }
+        "closing" => { show(Reply { kind: "flush" }) }
+        "quit" => {
+            keep_apart(mut d)?
+            Screen.quit()
+        }
+        _ => {}
+    }
+}
+
+priv fn dispatch(mut d: Desk, bytes: [u8]) needs { Screen, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let text = std.text.from_utf8_slice(bytes) ?? ""
+    let decoded = try std.json.decode<Request>(text)
+    let .Some(request) = decoded.ok() else { return }
+    try {
+        handle(mut d, request)?
+    } catch {
+        NoteError { message } => { say(message) }
+        std.sys.IoError { kind, path } => { say("File error $kind ($path)") }
+        std.Malformed => { say("Not valid UTF-8, not opened") }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Screen } {
+        let arguments = std.os.args()
+        let views = arguments.get_cloned(0).unwrap_or("")
+        let root = notes_folder()
+        if root.is_empty() {
+            std.sys.Stdio.eprintln("scar: neither NOTES_DIR nor HOME is set")
+            return 2
+        }
+        let opened = Screen.init(std.bytes.of_str(views), std.bytes.of_str(root))
+        if opened == 2 { return 0 }
+        if opened == 0 {
+            std.sys.Stdio.eprintln("scar: could not open the window or find its view files")
+            return 2
+        }
+        let desk = Desk { root: move root }
+        let buffer = Vec.filled<u8>(16777216, 0)
+        loop {
+            let length = Screen.next(mut buffer.items.slice_mut(0, 16777216))
+            if length < 0 { break }
+            dispatch(mut desk, buffer.view_of()[0..length.to_u64()])
+        }
+        Screen.shutdown()
+        0
+    }
+}
+
+priv fn notes_folder() -> str needs { std.sys.Env } {
+    let dir = std.sys.Env.var("NOTES_DIR").unwrap_or("")
+    if !dir.is_empty() { return move dir }
+    let home = std.sys.Env.var("HOME").unwrap_or("")
+    if home.is_empty() { "" } else { "$home/Documents/Notes" }
+}

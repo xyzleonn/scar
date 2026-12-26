@@ -3,3 +3,4 @@ scar-bin
 app/.blood/
 app/.bctx/
 *.o
+window/build/

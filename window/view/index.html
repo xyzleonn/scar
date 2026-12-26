@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file:; font-src file:; img-src file:">
+<title>scar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side">
+  <header><img src="scar.svg" alt=""><h1>SCAR</h1></header>
+  <nav id="tree" tabindex="0" aria-label="Pages"></nav>
+  <button id="new-page">+ New page<kbd>Ctrl+N</kbd></button>
+  <button id="new-project">+ New project</button>
+</aside>
+<main>
+  <input id="search" type="search" placeholder="Search, &quot;tasks&quot; or &quot;#&quot;   Ctrl+K" aria-label="Search" autocomplete="off">
+  <ul id="hits" hidden></ul>
+  <div id="conflict" hidden role="alert">
+    <span>This page was changed outside. Your text is not saved.</span>
+    <button id="theirs">Load theirs, keep mine as a copy</button>
+    <button id="mine">Save mine over it</button>
+  </div>
+  <div id="tools">
+    <button data-put="# ">Heading</button><button data-put="- ">List</button><button data-put="- [ ] ">Task</button>
+    <button data-wrap="[[,]]">Link</button><button data-wrap="```&#10;,&#10;```">Code</button><button data-put="> ">Quote</button>
+    <button data-put="---&#10;">Divider</button><button data-put="| a | b |&#10;|---|---|&#10;|  |  |&#10;">Table</button>
+    <button data-wrap="**,**">Bold</button><button data-wrap="*,*">Italic</button>
+    <span></span>
+    <button id="view-mode" title="Ctrl+E">Edit</button><button id="ask-open" title="Ctrl+J">Ask</button><button id="more" title="More">⋯</button>
+  </div>
+  <div id="stage">
+    <div id="writing">
+      <pre id="paint" aria-hidden="true"></pre>
+      <textarea id="editor" spellcheck="true" aria-label="Page text" disabled></textarea>
+    </div>
+    <article id="reader" hidden tabindex="0"></article>
+    <div id="empty">
+      <p>Pick a page on the left, or:</p>
+      <pre>Ctrl+N         new page
+Ctrl+Shift+N   new project
+Ctrl+K         search
+Ctrl+D         today's page
+F1             cheat sheet</pre>
+    </div>
+    <img id="art" src="empty.svg" alt="">
+  </div>
+  <section id="ask" hidden>
+    <h2 id="ask-head"></h2>
+    <pre id="answer"></pre>
+    <div><button id="ask-replace">Replace</button><button id="ask-below">Insert below</button><button id="ask-copy">Copy</button><button id="ask-close">Close</button></div>
+  </section>
+  <footer><span id="back"></span><span id="status" role="status"></span></footer>
+</main>
+<dialog id="dialog"><form method="dialog">
+  <p id="dialog-text"></p>
+  <input id="dialog-input" autocomplete="off">
+  <div id="dialog-list"></div>
+  <menu><button value="cancel" formnovalidate>Cancel</button><button value="ok" id="dialog-ok">OK</button></menu>
+</form></dialog>
+<script src="markdown.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
