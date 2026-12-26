@@ -256,36 +256,9 @@ fn dated_output(found: Vec<Dated>, json: bool, limit: u64) -> str {
     line_list([ "${d.page}  ${d.time}" for d in shown ])
 }
 
-/// True for a letter or digit of any script, given the bytes of one UTF-8 character.
-fn char_is_word(bytes: Vec<u8>) -> bool {
-    let n = bytes.len()
-    if n == 1 {
-        let b = bytes[0]
-        return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
-    }
-    if n == 2 {
-        let b = bytes[0]
-        return b >= 0xc2 && b <= 0xdf
-    }
-    if n == 3 {
-        let b = bytes[0]
-        return b >= 0xe0 && b <= 0xef
-    }
-    if n == 4 {
-        let b = bytes[0]
-        return b >= 0xf0 && b <= 0xf4
-    }
-    false
-}
-
-/// True for a byte that ends a word: space, tab, carriage return or newline.
-fn is_space(b: u8) -> bool {
-    b == ' ' || b == '\t' || b == '\r' || b == '\n'
-}
-
 /// The number of words in a page's text: a run of non-whitespace bytes that
 /// holds at least one letter or digit. Task and list markers at the start of a
-/// line are skipped, and fenced code blocks do not count.
+/// line are skipped. Words inside fenced code blocks count too.
 fn words_in(text: str) -> u64 {
     let count: u64 = 0
     for line in lines_of(text) {
@@ -309,48 +282,13 @@ fn words_in(text: str) -> u64 {
                 t
             }
         }
-        let bytes = std.bytes.of_str(body).view_of()
-        let i: u64 = 0
-        while i < bytes.len() {
-            // Skip a run of bytes that are not whitespace and not a word character.
-            if is_space(bytes[i]) {
-                i += 1
-                continue
-            }
-            let start = i
-            while i < bytes.len() && !is_space(bytes[i]) {
-                i += 1
-            }
-            // Does this run hold a letter or digit?
-            let j = start
-            while j < i {
-                // Find the next UTF-8 boundary.
-                let b = bytes[j]
-                let width: u64 = 1
-                if b >= 0xf0 {
-                    width = 4
-                } else if b >= 0xe0 {
-                    width = 3
-                } else if b >= 0xc0 {
-                    width = 2
-                }
-                if j + width > i {
-                    width = i - j
-                }
-                let piece: Vec<u8> = if width == 1 {
-                    [bytes[j]]
-                } else if width == 2 {
-                    [bytes[j], bytes[j + 1]]
-                } else if width == 3 {
-                    [bytes[j], bytes[j + 1], bytes[j + 2]]
-                } else {
-                    [bytes[j], bytes[j + 1], bytes[j + 2], bytes[j + 3]]
-                }
-                if char_is_word(piece) {
-                    count += 1
-                    break
-                }
-                j += width
+        let counted = false
+        for c in body.chars() {
+            if std.text.is_whitespace(c) {
+                counted = false
+            } else if !counted && std.text.is_alphanumeric(c) {
+                count += 1
+                counted = true
             }
         }
     }

@@ -154,6 +154,8 @@ test "count skips markers and marks" {
         assert run("/n", parsed(["count", "p/a"]))? == "5 words\n"
         run("/n", Cli.New { page: "p/ae", text: "Äpfel über Straße" })?
         assert run("/n", parsed(["count", "p/ae"]))? == "3 words\n"
+        run("/n", Cli.New { page: "p/marks", text: "eins — ▸ ⋯ « zwei … »" })?
+        assert run("/n", parsed(["count", "p/marks"]))? == "2 words\n"
     }
 }
 
