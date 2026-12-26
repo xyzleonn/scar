@@ -4,8 +4,9 @@ Derived from https://blood-lang.org and `anomalyco/blood` (`site/`), as of 2026-
 
 ## In short
 
-Near-black ground, a single accent color (blood red), monospace everywhere, print aesthetic over gloss:
-stamped marks, halftone illustrations, generous whitespace. No glossy cards, no decorative gradients.
+Near-black ground, a single accent color (blood red), monospace everywhere, generous whitespace.
+No glossy cards, no decorative gradients. Artwork is drawn in **fine grain**: the subject is a rounded
+solid, lit like a small moon and dithered into red dots, annotated like a star chart.
 
 ## Colors
 
@@ -32,26 +33,34 @@ punctuation & comment `#686868` (comment italic), code `#e3e1dd`.
 |---|---|---|
 | Body & UI | OpenMono Kinky (Anomaly, Iosevka-based) | 15–16 px, line-height 1.65 |
 | Section titles | OpenMono Cond 500 | UPPERCASE, 1.3×, tracking `.04em` |
-| Wordmark | Anton | red, beside the drop |
+| Wordmark | Anton | bone capitals, in artwork only |
 
 Fallback: `Open Mono, IBM Plex Mono, monospace`. Both families are licensed under SIL OFL.
 Files: `site/vendor/landing-base/public/fonts/` (bundled locally in `fonts/blood/`).
 
-## Signature Marks
+## Grain Art
 
-**Stamp mark.** Red rectangle (2 px radius in print, `0px` sharp in dotfiles) with a rough displaced edge, dark text `#0a0a0a`, bold, UPPERCASE, tracking `.04em`. Edge produced via SVG filter:
-`feTurbulence fractalNoise, baseFrequency .055 .085, 2 octaves` + `feDisplacementMap scale 3.4`. Four seeds (7, 19, 31, 43) so stamps don't repeat identically.
+Drawn by `tools/assets.blood` (`blood run tools/assets.blood`). Change the pictures there, not by hand.
 
-**Wordmark.** Drop and lettering with the same effect, finer:
-`baseFrequency .025 .0325, scale 1.9, seed 3`.
+| Part | Value |
+|---|---|
+| Ground | `#0c0c0c`, sparse stars |
+| Red (in use) | `#430f18` `#7a1826` `#b12235` `#ff96a0`; selection in bone `#e9e6e0` |
+| Grey (kept beside it) | `#3f3e3c` `#72716d` `#a5a39f` `#d6d4ce`; selection in red `#e8344c` |
+| Grain | 2 px cells with a hairline mesh, ordered dither mixed with noise |
+| Light | from the upper left, a few craters, one bright burst at the selected spot |
+| Annotations | one crosshair, two round nodes, thin angled leader lines, mono names of real features |
+| Title | Anton capitals stored as outlines, mono tagline, short red rule, `FIG.01`, `DRAWN IN BLOOD` |
 
-**Drop** (viewBox `0 0 1024 1024`):
-`M494.75 307.37a20 20 0 0 1 34.5 0L648.24 509.99a158 158 0 1 1-272.48 0Z`
-App icon: the grain scar, `gui/scar.svg`, drawn by `tools/assets.blood`.
+**Scar's subject** is a stitched scar: one long rising stroke crossed by three stitches. The banner labels
+`inbox`, `projects` and `agents`.
 
-**Halftone illustrations.** Offset dot grid where brightness drives the size of square ink dots (`site/Halftone.ts`). Motifs: moon, clock, disk, airlock.
+| File | Use |
+|---|---|
+| `assets/hero.svg` | README banner, 1280 x 640 (`hero-grey.svg` is the alternate) |
+| `gui/scar.svg` | app icon, coarser grain and heavier strokes (`scar-grey.svg` is the alternate) |
 
-**Scribble lines.** Slightly jittered connector lines that settle smoothly at the ends (`site/Scribble.ts`).
+No pixel art and no flat vector marks. Below about 32 px leave out craters and the crosshair.
 
 ## Components
 
@@ -60,7 +69,7 @@ App icon: the grain scar, `gui/scar.svg`, drawn by `tools/assets.blood`.
 - **Links:** red, with `↗`.
 - **Action hint:** muted explanation, then red `▸` and white hint text.
 - **Status:** word as a stamp (`BOTH OPEN`), muted sentence beside it.
-- **Bars:** halftone/dithered red against hatched grey.
+- **Bars:** dithered red against hatched grey.
 - **Diff:** dark red / dark green row backgrounds.
 
 ## Layout
