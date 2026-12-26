@@ -1,0 +1,12 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "humanize"
+      url: "https://github.com/infinitytmbots/humanize.blood.git"
+      version: "0.1.2"
+      ref: "refs/tags/v0.1.2"
+      commit: "3cf7b1b2ec638dc6bbf94dfc2639b3d65114f843"
+      hash: "blake3:2d2eb0bc96c499a5893fb9e6367a963e91cb970d3f86032aaf8f30a9f1502641"
+    }
+  ]
+}

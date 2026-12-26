@@ -119,6 +119,27 @@ priv fn close_page(mut d: Desk) {
     d.stuck = false
 }
 
+/// The list's UTC times as "3 minutes ago"; a time that does not parse stays as it is.
+priv fn aged(items: Vec<Dated>, now: std.time.Timestamp) -> Vec<Dated> {
+    [ Dated { page: i.page.clone(), time: ago(i.time, now) } for i in items ]
+}
+
+priv fn ago(time: str, now: std.time.Timestamp) -> str {
+    try {
+        humanize.relative(std.time.parse_rfc3339(time)?, now)
+    } catch {
+        _ => time.clone()
+    }
+}
+
+/// History states are named by the millisecond they were kept.
+priv fn state_rows(ids: Vec<str>, now: std.time.Timestamp) -> Vec<Dated> {
+    [ Dated {
+        page: id.clone(),
+        time: humanize.relative(std.time.Timestamp { ns: (std.num.parse_i64(id) ?? 0) * 1_000_000 }, now)
+    } for id in ids ]
+}
+
 priv fn handle(mut d: Desk, request: Request) needs { Screen, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, NoteError } {
     match request.op {
         "ready" => {
@@ -204,14 +225,17 @@ priv fn handle(mut d: Desk, request: Request) needs { Screen, std.sys.Fs, std.sy
             let _done = toggle_task(d.root, parse_ref(request.page)?, request.line)?
             look_again(mut d)?
         }
-        "recent" => { show(Reply { kind: "recent", items: recent_pages(d.root, "")? }) }
-        "trash" => { show(Reply { kind: "trash", items: trashed(d.root)? }) }
+        "recent" => { show(Reply { kind: "recent", items: aged(recent_pages(d.root, "")?, std.sys.Clock.wall()) }) }
+        "trash" => { show(Reply { kind: "trash", items: aged(trashed(d.root)?, std.sys.Clock.wall()) }) }
         "untrash" => {
             untrash(d.root, parse_ref(request.page)?)?
             open_page(mut d, request.page, 0)?
             send_tree(d)?
         }
-        "history" => { show(Reply { kind: "history", page: request.page.clone(), pages: states(d.root, parse_ref(request.page)?)? }) }
+        "history" => {
+            let rows = state_rows(states(d.root, parse_ref(request.page)?)?, std.sys.Clock.wall())
+            show(Reply { kind: "history", page: request.page.clone(), items: rows })
+        }
         "restore" => {
             restore(d.root, parse_ref(request.page)?, request.text)?
             open_page(mut d, request.page, 0)?

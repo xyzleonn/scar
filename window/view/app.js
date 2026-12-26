@@ -394,7 +394,6 @@ function setText(text) {
   layout();
   countWords();
 }
-const when = t => t.replace("T", " ").replace("Z", " UTC").slice(0, 16);
 window.receive = m => {
   switch (m.kind) {
     case "tree":
@@ -434,13 +433,13 @@ window.receive = m => {
       showHits(m.hits.map(h => ({ label: h.page + ":" + h.line, text: h.text, run: () => go(h.page, h.line) })));
       break;
     case "recent":
-      ask("Recent pages", { list: m.items.slice(0, 40).map(i => [i.page + "   " + when(i.time), () => go(i.page)]) });
+      ask("Recent pages", { list: m.items.slice(0, 40).map(i => [i.page + "   " + i.time, () => go(i.page)]) });
       break;
     case "trash":
-      ask(m.items.length ? "Trash: choose a page to bring it back" : "The trash is empty.", { list: m.items.map(i => [i.page + "   " + when(i.time), () => post("untrash", { page: i.page })]) });
+      ask(m.items.length ? "Trash: choose a page to bring it back" : "The trash is empty.", { list: m.items.map(i => [i.page + "   " + i.time, () => post("untrash", { page: i.page })]) });
       break;
     case "history":
-      ask(m.pages.length ? "Restore an earlier state of " + m.page : "No earlier states yet.", { list: m.pages.slice().reverse().map(id => [when(new Date(Number(id.slice(0, 13))).toISOString()), () => post("restore", { page: m.page, text: id })]) });
+      ask(m.items.length ? "Restore an earlier state of " + m.page : "No earlier states yet.", { list: m.items.slice().reverse().map(i => [i.time, () => post("restore", { page: m.page, text: i.page })]) });
       break;
     case "answer":
       if (!state.asked) break;

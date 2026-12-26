@@ -1,0 +1,15 @@
+namespace scar
+
+test "list times read as how long ago" {
+    let now = std.time.parse_rfc3339("2026-12-26T12:00:00Z")?
+    let rows = aged([Dated { page: "p/a", time: "2026-12-26T11:57:00Z" }, Dated { page: "p/b", time: "not a time" }], now)
+    assert rows[0].page == "p/a" && rows[0].time == "3 minutes ago"
+    assert rows[1].time == "not a time"
+}
+
+test "history rows keep the state id and read as how long ago" {
+    let now = std.time.parse_rfc3339("2026-12-26T12:00:00Z")?
+    let ms = (now.ns / 1_000_000 - 7_200_000).to_u64()
+    let rows = state_rows(["$ms"], now)
+    assert rows[0].page == "$ms" && rows[0].time == "2 hours ago"
+}

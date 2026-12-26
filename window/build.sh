@@ -15,6 +15,7 @@ for f in "$here"/../app/*.blood; do
     esac
 done
 cp -f "$here"/*.blood "$pkg/"
+cp "$here/package.lock" "$pkg/"
 [ ! -f "$here/host.c" ] || cp "$here/host.c" "$pkg/"
 export BLOOD_CC="$here/gtk-cc"
 cd "$pkg"
