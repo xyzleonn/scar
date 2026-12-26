@@ -285,7 +285,7 @@ $("tools").addEventListener("click", e => {
     editor.setSelectionRange(from + open.length, to + open.length);
   }
 });
-editor.addEventListener("input", () => { touched(); layout(); });
+editor.addEventListener("input", () => { touched(); layout(); countWords(); });
 editor.addEventListener("scroll", () => { paint.scrollTop = editor.scrollTop; });
 editor.addEventListener("keydown", e => {
   if (e.key === "Tab") { e.preventDefault(); put(editor.selectionStart, editor.selectionEnd, "    "); return; }
@@ -381,11 +381,16 @@ function say(text) {
   clearTimeout(say.timer);
   say.timer = setTimeout(() => { $("status").textContent = ""; }, 6000);
 }
+function countWords() {
+  const n = state.open ? (editor.value.trim().match(/\S+/g) || []).length : 0;
+  $("words").textContent = state.open ? n + (n === 1 ? " word" : " words") : "";
+}
 function setText(text) {
   editor.value = text;
   state.dirty = false;
   draw();
   layout();
+  countWords();
 }
 const when = t => t.replace("T", " ").replace("Z", " UTC").slice(0, 16);
 window.receive = m => {
