@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 fn cmd(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Unix, std.sys.Clock, std.sys.Net } fails { std.sys.IoError, NoteError, cli.Usage } {
     run("/n", parsed(guard_text(argv)))?
@@ -124,7 +124,7 @@ test "the guide names every command" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
         let text = cmd(["guide"])?
         for name in ["projects", "list", "outline", "read", "search", "tasks", "links", "new", "append", "replace", "done", "move", "delete", "history", "restore", "open"] {
-            assert text.contains("notes $name")
+            assert text.contains("scar $name")
         }
         assert text.len() < 2200
     }

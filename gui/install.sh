@@ -6,17 +6,20 @@ cd "$(dirname "$0")"
 bin="$HOME/.local/bin"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 mkdir -p "$bin" "$data/applications" "$data/icons/hicolor/scalable/apps"
-install -m 755 build/notes-window "$bin/notes-window"
-install -m 644 notes.svg "$data/icons/hicolor/scalable/apps/notes.svg"
-cat > "$data/applications/notes.desktop" <<ENTRY
+install -m 755 build/scar-window "$bin/scar-window"
+ln -sfn scar-window "$bin/notes-window"
+install -m 644 scar.svg "$data/icons/hicolor/scalable/apps/scar.svg"
+# the menu entry and icon from before the rename
+rm -f "$data/applications/notes.desktop" "$data/icons/hicolor/scalable/apps/notes.svg"
+cat > "$data/applications/scar.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
-Name=Notes
+Name=Scar
 Comment=Markdown notes in project folders
-Exec="$bin/notes-window"
-Icon=notes
+Exec="$bin/scar-window"
+Icon=scar
 Terminal=false
 Categories=Utility;TextEditor;
 ENTRY
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications"; fi
-echo "installed: $bin/notes-window"
+echo "installed: $bin/scar-window"

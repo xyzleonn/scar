@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 /// Earlier states of a page: `<root>/.history/<project>/<page>/<milliseconds>.md`.
 fn history_dir(root: str, r: PageRef) -> str {

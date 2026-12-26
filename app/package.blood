@@ -1,5 +1,5 @@
 Package {
-    name: "notes"
+    name: "scar"
     version: "0.1.0"
-    entry: "notes.main"
+    entry: "scar.main"
 }

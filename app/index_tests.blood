@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 test "tasks skip code blocks and line ends" {
     let t = tasks_in("- [ ] a\r\n  * [x] b\n```\n- [ ] nicht\n```\n-[ ] auch nicht")

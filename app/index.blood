@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 pub struct Task {
     pub line: u64,

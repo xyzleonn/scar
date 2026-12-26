@@ -4,7 +4,7 @@
 #include <QtWidgets>
 
 struct Welcome : QWidget {
-    QLabel *title = new QLabel("notes");
+    QLabel *title = new QLabel("scar");
     QLabel *intro = new QLabel;
     QLabel *folderText = new QLabel;
     QPushButton *folder = new QPushButton;
@@ -86,7 +86,7 @@ struct Welcome : QWidget {
 
     // The one sentence an agent needs.
     static QString forAgents() {
-        return lang::t("My notes: run `notes guide` and follow it.", "Meine Notizen: führe `notes guide` aus und halte dich daran.");
+        return lang::t("My notes: run `scar guide` and follow it.", "Meine Notizen: führe `scar guide` aus und halte dich daran.");
     }
 
     void retranslate() {
@@ -103,9 +103,9 @@ struct Welcome : QWidget {
         sizeText->setText(lang::t("Text size", "Schriftgröße"));
         projectText->setText(lang::t("Your first project", "Dein erstes Projekt"));
         project->setPlaceholderText(lang::t("e.g. garden (optional)", "z. B. garten (freiwillig)"));
-        const bool found = !QStandardPaths::findExecutable("notes").isEmpty();
+        const bool found = !QStandardPaths::findExecutable("scar").isEmpty();
         agentsText->setText(lang::t("For agents such as Claude Code, give them this sentence:", "Für Agents wie Claude Code, gib ihnen diesen Satz:") + "\n" + forAgents() +
-                            (found ? QString() : "\n" + lang::t("The `notes` command is not installed yet.", "Der Befehl `notes` ist noch nicht installiert.")));
+                            (found ? QString() : "\n" + lang::t("The `scar` command is not installed yet.", "Der Befehl `scar` ist noch nicht installiert.")));
         copy->setText(lang::t("Copy sentence", "Satz kopieren"));
         keys->setText(lang::t("Ctrl+N new page · Ctrl+Shift+N new project · Ctrl+K search · F1 cheat sheet\nThis page is in the menu ⋯ at any time.",
                               "Strg+N neue Seite · Strg+Umschalt+N neues Projekt · Strg+K suchen · F1 Spickzettel\nDiese Seite steht jederzeit im Menü ⋯."));

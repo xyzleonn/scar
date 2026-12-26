@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 test "refs reject escapes" {
     for bad in ["", "a", "../x", "/etc/passwd", "p/.history", "p/a/b", "p/", ".p/a", "p\\a/b", "p/.md"] {

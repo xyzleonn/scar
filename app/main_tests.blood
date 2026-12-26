@@ -1,7 +1,7 @@
-namespace notes
+namespace scar
 
 fn parsed(argv: Vec<str>) -> Cli fails { cli.Usage } {
-    let spec = cli.root("notes", "test")
+    let spec = cli.root("scar", "test")
     Cli.spec(mut spec, cli.ROOT_CMD)
     let m = cli.matches(move spec, argv)?
     Cli.decode(m, cli.ROOT_CMD)?
@@ -106,7 +106,7 @@ test "append keeps CRLF and adds nothing for nothing" {
 test "open needs a page and a running window" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
         run("/nirgends", parsed(["new", "p/a"]))?
-        for pair in [(parsed(["open", "p/fehlt"])?, "No such page: p/fehlt"), (parsed(["open", "p/a"])?, "The window is not running (notes-window)")] {
+        for pair in [(parsed(["open", "p/fehlt"])?, "No such page: p/fehlt"), (parsed(["open", "p/a"])?, "The window is not running (scar-window)")] {
             let message = try {
                 run("/nirgends", pair.0)?
             } catch {

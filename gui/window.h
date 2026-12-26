@@ -953,7 +953,7 @@ struct Window : QMainWindow {
         activateWindow();
         // Hyprland does not let a window take the focus on its own.
         if (qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE") && QGuiApplication::platformName() != "offscreen")
-            QProcess::startDetached("hyprctl", {"dispatch", "focuswindow", "class:notes"});
+            QProcess::startDetached("hyprctl", {"dispatch", "focuswindow", "class:scar"});
     }
 
     std::optional<store::Ref> current() const { return ref; }
@@ -1347,7 +1347,7 @@ private:
 
     bool bloodConfirm(const QString &tag, const QString &message) {
         QDialog dlg(this);
-        dlg.setWindowTitle("notes");
+        dlg.setWindowTitle("scar");
         dlg.setStyleSheet(
             "QDialog { background: #0a0a0a; border: 1px solid #dc1f3a; color: #f2f2f2; }"
             "QLabel { border: none; color: #f2f2f2; }"
@@ -1770,7 +1770,7 @@ private:
         loading = false;
         settle();
         showHint();
-        setWindowTitle("notes – " + ref->project + "/" + ref->page);
+        setWindowTitle("scar – " + ref->project + "/" + ref->page);
     }
 
     // Puts `next` into the editor as one edit that can be undone. Only the part
@@ -1845,7 +1845,7 @@ private:
         loading = false;
         settle();
         showHint();
-        setWindowTitle("notes");
+        setWindowTitle("scar");
         tree->setCurrentItem(nullptr);
         back->clear();
         back->hide();

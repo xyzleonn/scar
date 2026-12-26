@@ -1,6 +1,6 @@
-namespace notes
+namespace scar
 
-@cli.Command(name: "notes", about: "Read and write notes in project folders", version: "0.1.0")
+@cli.Command(name: "scar", about: "Read and write notes in project folders", version: "0.1.0")
 @derive(cli.Command)
 pub enum Cli {
     /// All projects
@@ -202,7 +202,7 @@ fn line_list(items: Vec<str>) -> str {
 
 fn warn_unreadable(names: Vec<str>) needs { std.sys.Stdio } {
     for name in names {
-        std.sys.Stdio.eprintln("notes: skipped, cannot read: $name")
+        std.sys.Stdio.eprintln("scar: skipped, cannot read: $name")
     }
 }
 
@@ -274,7 +274,7 @@ fn show_in_window(root: str, r: PageRef) needs { std.sys.Fs, std.sys.Unix, std.s
         std.sys.Fs.write_all(fd, std.bytes.of_str("${r.project}/${r.page}\n"))?
         std.sys.Net.recv(fd, mut answer)?
     } catch {
-        std.sys.IoError { .. } => fail NoteError { message: "The window is not running (notes-window)" }
+        std.sys.IoError { .. } => fail NoteError { message: "The window is not running (scar-window)" }
     }
     let said = answer.view_of()
     if said.len() < 2 || said[0] != 'o' || said[1] != 'k' {
@@ -469,7 +469,7 @@ fn notes_root() -> str needs { std.sys.Env } fails { NoteError } {
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Unix, std.sys.Clock, std.sys.Net } {
     let argv = guard_text(std.os.args())
-    let spec = cli.root("notes", "Read and write notes in project folders")
+    let spec = cli.root("scar", "Read and write notes in project folders")
     Cli.spec(mut spec, cli.ROOT_CMD)
     let cmd = try {
         let m = cli.matches(move spec, argv)?
@@ -483,11 +483,11 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Unix
         0u8
     } catch {
         NoteError { message } => {
-            std.sys.Stdio.eprintln("notes: $message")
+            std.sys.Stdio.eprintln("scar: $message")
             1u8
         }
         std.sys.IoError { kind, path } => {
-            std.sys.Stdio.eprintln("notes: file error $kind ($path)")
+            std.sys.Stdio.eprintln("scar: file error $kind ($path)")
             1u8
         }
     }

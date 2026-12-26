@@ -49,11 +49,11 @@ static int runCapture(QApplication &app, const QString &root) {
     return app.exec();
 }
 
-// notes-window [--picture FILE [projekt/seite] | --capture]
+// scar-window [--picture FILE [projekt/seite] | --capture]
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    app.setApplicationName("notes");
-    app.setDesktopFileName("notes");
+    app.setApplicationName("scar");
+    app.setDesktopFileName("scar");
     QString root = qEnvironmentVariable("NOTES_DIR");
     if (root.isEmpty()) root = QDir::homePath() + "/Documents/Notes";
     const QStringList args = app.arguments();
@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
     if (!picture && window.needsWelcome()) window.showWelcome();
     window.show();
     const bool listening = window.serve();
-    if (!listening) window.statusBar()->showMessage(lang::t("`notes open` goes to another window or is not possible here.", "`notes open` geht an ein anderes Fenster oder ist hier nicht möglich."), 8000);
+    if (!listening) window.statusBar()->showMessage(lang::t("`scar open` goes to another window or is not possible here.", "`scar open` geht an ein anderes Fenster oder ist hier nicht möglich."), 8000);
 
     if (picture) {
         if (args.value(3) == "welcome") window.showWelcome();

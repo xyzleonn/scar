@@ -1,0 +1,258 @@
+// Draws the banners and the app icon.  Run from the repo root:
+//     blood run tools/assets.blood
+namespace assets
+
+/// Outline of the title from outline.py.
+fn title() -> str { "M22.3 0.7Q11.5 0.7 6.7 -4.7Q1.9 -10.1 1.9 -21.8V-29.6H17.5V-19.7Q17.5 -16.9 18.4 -15.4Q19.2 -13.8 21.2 -13.8Q23.4 -13.8 24.2 -15.1Q25.1 -16.4 25.1 -19.2Q25.1 -22.9 24.3 -25.3Q23.6 -27.8 21.9 -30Q20.1 -32.2 16.9 -35.2L9.8 -41.9Q1.9 -49.4 1.9 -59.1Q1.9 -69.2 6.6 -74.5Q11.3 -79.8 20.2 -79.8Q31 -79.8 35.6 -74Q40.2 -68.2 40.2 -56.4H24.1V-61.8Q24.1 -63.4 23.2 -64.3Q22.2 -65.2 20.7 -65.2Q18.8 -65.2 17.9 -64.2Q17 -63.1 17 -61.5Q17 -59.8 17.9 -57.9Q18.8 -55.9 21.5 -53.4L30.6 -44.7Q33.3 -42 35.6 -39.1Q37.9 -36.3 39.3 -32.4Q40.7 -28.6 40.7 -23Q40.7 -11.9 36.6 -5.6Q32.5 0.7 22.3 0.7ZM64.4 0.7Q55.8 0.7 50.6 -4.6Q45.3 -10 45.3 -19.6V-56.1Q45.3 -67.6 49.9 -73.7Q54.4 -79.8 64.7 -79.8Q70.3 -79.8 74.7 -77.7Q79.1 -75.6 81.6 -71.5Q84.1 -67.4 84.1 -61.2V-47.5H68.4V-59.2Q68.4 -62.8 67.5 -64Q66.6 -65.2 64.7 -65.2Q62.5 -65.2 61.8 -63.6Q61 -62 61 -59.4V-19.8Q61 -16.5 62 -15.2Q62.9 -13.8 64.7 -13.8Q66.8 -13.8 67.6 -15.5Q68.4 -17.2 68.4 -19.8V-34.1H84.3V-19.1Q84.3 -8.7 79.1 -4Q73.8 0.7 64.4 0.7ZM87.4 0 95.1 -79.1H121.9L129.4 0H114.4L113.3 -12.8H103.8L102.8 0ZM104.9 -25.4H112.1L108.6 -65.6H107.9ZM134.2 0V-79.1H158.5Q164.5 -79.1 167.6 -76.3Q170.7 -73.5 171.8 -68.6Q172.9 -63.6 172.9 -56.9Q172.9 -50.4 171.2 -46.6Q169.6 -42.7 165 -41.2Q168.8 -40.5 170.3 -37.5Q171.8 -34.6 171.8 -29.9V0H156.2V-31Q156.2 -34.4 154.8 -35.2Q153.4 -36.1 150.2 -36.1V0ZM150.3 -49.8H154.1Q157.4 -49.8 157.4 -56.9Q157.4 -61.5 156.7 -63Q156 -64.4 154 -64.4H150.3Z" }
+
+// Fine-grain drawing: a shape is built from discs, lit like a small planet and dithered
+// into grains that are written out as SVG paths.
+
+struct GrainDisc {
+    x: f32
+    y: f32
+    r: f32
+}
+
+struct GrainArt {
+    side: u64
+    levels: Vec<u8>
+}
+
+fn grain_hash(x: u64, y: u64, seed: u64) -> f32 {
+    let a = (x * 374761393 + y * 668265263 + seed * 2246822519) % 4294967296
+    let b = ((a ^ (a >> 13u64)) * 1274126177) % 4294967296
+    ((b ^ (b >> 16u64)) % 65536).to_f32() / 65536.0
+}
+
+/// Smooth value noise with one random value every `cell` grains.
+fn grain_noise(x: u64, y: u64, cell: u64, seed: u64) -> f32 {
+    let gx = x / cell
+    let gy = y / cell
+    let fx = (x % cell).to_f32() / cell.to_f32()
+    let fy = (y % cell).to_f32() / cell.to_f32()
+    let u = fx * fx * (3.0 - 2.0 * fx)
+    let v = fy * fy * (3.0 - 2.0 * fy)
+    let top = grain_hash(gx, gy, seed) * (1.0 - u) + grain_hash(gx + 1, gy, seed) * u
+    let bottom = grain_hash(gx, gy + 1, seed) * (1.0 - u) + grain_hash(gx + 1, gy + 1, seed) * u
+    top * (1.0 - v) + bottom * v
+}
+
+/// The 8 by 8 ordered-dither threshold, between 0 and 1.
+fn grain_bayer(x: u64, y: u64) -> f32 {
+    let value: u64 = 0
+    let scale: u64 = 16
+    for bit in 0..3u64 {
+        let bx = (x >> bit) & 1
+        let by = (y >> bit) & 1
+        value += scale * (((bx ^ by) << 1u64) | by)
+        scale = scale / 4
+    }
+    (value.to_f32() + 0.5) / 64.0
+}
+
+/// The height of a rounded solid made of all the discs.
+fn grain_heights(discs: Vec<GrainDisc>, side: u64) -> Vec<f32> {
+    let z: Vec<f32> = Vec.filled<f32>(side * side, 0.0)
+    for d in discs {
+        let x0 = std.num.max(d.x - d.r, 0.0).to_u64()
+        let y0 = std.num.max(d.y - d.r, 0.0).to_u64()
+        let x1 = std.num.min((d.x + d.r).to_u64() + 2, side)
+        let y1 = std.num.min((d.y + d.r).to_u64() + 2, side)
+        for j in y0..y1 {
+            for i in x0..x1 {
+                let dx = i.to_f32() - d.x
+                let dy = j.to_f32() - d.y
+                let rest = d.r * d.r - dx * dx - dy * dy
+                if rest <= 0.0 { continue }
+                let height = std.f32.sqrt(rest)
+                if height > z[j * side + i] { z[j * side + i] = height }
+            }
+        }
+    }
+    move z
+}
+
+fn grain_smooth(z: Vec<f32>, side: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.filled<f32>(side * side, 0.0)
+    for j in 1..side - 1 {
+        for i in 1..side - 1 {
+            let at = j * side + i
+            out[at] = (z[at] + z[at - 1] + z[at + 1] + z[at - side] + z[at + side]) / 5.0
+        }
+    }
+    move out
+}
+
+/// Lights the solid, adds craters and grain. The first crater is the selected one and throws rays.
+/// Levels are 0 for empty ground and 1 to 4 from dim to bright.
+fn grain_art(discs: Vec<GrainDisc>, craters: Vec<GrainDisc>, side: u64) -> GrainArt {
+    let z = grain_heights(discs, side)
+    let soft = grain_smooth(grain_smooth(grain_smooth(z, side), side), side)
+    let levels: Vec<u8> = Vec.filled<u8>(side * side, 0u8)
+    for j in 1..side - 1 {
+        for i in 1..side - 1 {
+            let at = j * side + i
+            if z[at] <= 0.0 { continue }
+            let nx = (soft[at - 1] - soft[at + 1]) / 2.0
+            let ny = (soft[at - side] - soft[at + side]) / 2.0
+            let length = std.f32.sqrt(nx * nx + ny * ny + 1.0)
+            // The light comes from the upper left.
+            let dot = std.num.clamp((nx * -0.55 + ny * -0.6 + 0.58) / (length * 1.0), 0.0, 1.0)
+            let v = dot * std.f32.sqrt(std.f32.sqrt(dot)) * 0.85 + 0.07
+            v = v * (0.62 + 0.42 * grain_noise(i, j, 14, 1) + 0.2 * grain_noise(i, j, 5, 2))
+            for n in 0..craters.len() {
+                let c = craters[n]
+                let dx = i.to_f32() - c.x
+                let dy = j.to_f32() - c.y
+                let far = std.f32.sqrt(dx * dx + dy * dy)
+                let lit = (dx * 0.55 + dy * 0.6) / (far + 0.001)
+                if far < c.r * 0.85 { v = v * (0.62 + 0.35 * std.num.clamp(lit, 0.0, 1.0)) }
+                let edge = (far - c.r) / (c.r * 0.22 + 0.6)
+                if edge < 3.0 && edge > -3.0 {
+                    v += std.f32.exp(-(edge * edge)) * (0.1 + 0.32 * std.num.clamp(lit, -0.4, 1.0))
+                }
+                if n == 0 && far > c.r && far < c.r * 5.0 {
+                    let reach = (far - c.r) / (c.r * 1.5)
+                    let ray = 0.5 + 0.5 * std.f32.sin(std.f32.atan2(dy, dx) * 9.0 + grain_noise(i, j, 9, 3) * 7.0)
+                    let burst = std.f32.exp(-(reach * reach)) * ray
+                    v += burst * 0.8
+                    if grain_hash(i, j, 4) < burst * 0.55 { v += 0.7 }
+                }
+            }
+            let threshold = grain_bayer(i, j) * 0.6 + grain_hash(i, j, 5) * 0.4
+            let scaled = std.num.clamp(v, 0.0, 1.0) * 4.0
+            let level = scaled.to_u64()
+            if scaled - level.to_f32() > threshold { level += 1 }
+            levels[at] = std.num.min(level, 4).to_u8()
+        }
+    }
+    GrainArt { side: side, levels: move levels }
+}
+
+/// One path per brightness, with neighbouring grains in a row joined.
+fn grain_paths(art: GrainArt, grey: bool) -> str {
+    let colors: Vec<str> = if grey {
+        ["#3f3e3c", "#72716d", "#a5a39f", "#d6d4ce"]
+    } else {
+        ["#430f18", "#7a1826", "#b12235", "#ff96a0"]
+    }
+    let out = ""
+    for level in 1u64..5u64 {
+        let d = ""
+        for y in 0..art.side {
+            let x: u64 = 0
+            while x < art.side {
+                if art.levels[y * art.side + x].to_u64() != level {
+                    x += 1
+                    continue
+                }
+                let start = x
+                while x < art.side && art.levels[y * art.side + x].to_u64() == level { x += 1 }
+                d.push("M$start ${y}h${x - start}v1h-${x - start}z")
+            }
+        }
+        out.push("<path fill=\"${colors[level - 1]}\" d=\"$d\"/>")
+    }
+    move out
+}
+
+/// The hairline between grains, which keeps them reading as dots rather than blocks.
+fn grain_mesh(width: u64, height: u64) -> str {
+    "<defs><pattern id=\"mesh\" width=\"2\" height=\"2\" patternUnits=\"userSpaceOnUse\"><path d=\"M0 1.5h2M1.5 0v2\" stroke=\"#0c0c0c\" stroke-opacity=\"0.28\"/></pattern></defs><rect width=\"$width\" height=\"$height\" fill=\"url(#mesh)\"/>"
+}
+
+fn grain_stars(width: u64, height: u64) -> str {
+    let out = "<g fill=\"#f2f0eb\">"
+    for y in 0..height / 2 {
+        for x in 0..width / 2 {
+            if grain_hash(x, y, 6) >= 0.0014 { continue }
+            out.push("<path opacity=\"0.${2 + (grain_hash(x, y, 7) * 4.0).to_u64()}\" d=\"M${x * 2} ${y * 2}h2v2h-2z\"/>")
+        }
+    }
+    out.push("</g>")
+    move out
+}
+
+fn grain_node(x: u64, y: u64) -> str {
+    "<circle cx=\"$x\" cy=\"$y\" r=\"8\" fill=\"#0c0c0c\" stroke=\"#d6d4ce\" stroke-width=\"2\"/><circle cx=\"$x\" cy=\"$y\" r=\"3.5\" fill=\"#d6d4ce\"/>"
+}
+
+fn grain_reticle(x: u64, y: u64, color: str) -> str {
+    "<g stroke=\"$color\" stroke-width=\"2\" fill=\"none\"><circle cx=\"$x\" cy=\"$y\" r=\"23\" stroke=\"#0c0c0c\" stroke-width=\"6\"/><circle cx=\"$x\" cy=\"$y\" r=\"23\"/><path d=\"M${x + 14} ${y}h20M${x - 14} ${y}h-20M$x ${y + 14}v20M$x ${y - 14}v-20\"/></g><circle cx=\"$x\" cy=\"$y\" r=\"6\" fill=\"$color\"/>"
+}
+
+/// A leader line with its name; `points` are "x,y x,y x,y" and the name sits past the last one.
+fn grain_label(name: str, points: str, x: u64, y: u64, anchor: str, color: str) -> str {
+    "<polyline points=\"$points\" fill=\"none\" stroke=\"$color\" stroke-width=\"1.6\"/><text x=\"$x\" y=\"$y\" text-anchor=\"$anchor\" font-family=\"ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace\" font-size=\"21\" fill=\"$color\">$name</text>"
+}
+
+/// The 1280 by 640 banner: ground, stars, the drawing, its labels and the title.
+fn grain_banner(aria: str, art: GrainArt, grey: bool, marks: str, target_x: u64, target_y: u64, title: str, line: str) -> str {
+    let mono = "font-family=\"ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace\""
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1280 640\" width=\"1280\" height=\"640\" role=\"img\" aria-label=\"$aria\">\n"
+    out.push("<style>@keyframes ping { from { transform: scale(1); opacity: 0.8; } to { transform: scale(2.4); opacity: 0; } } .ping { transform-box: fill-box; transform-origin: center; animation: ping 2.8s ease-out infinite; } @media (prefers-reduced-motion: reduce) { .ping { animation: none !important; opacity: 0; } }</style>\n")
+    out.push("<rect width=\"1280\" height=\"640\" fill=\"#0c0c0c\"/>")
+    out.push(grain_stars(1280, 640))
+    out.push("<g transform=\"scale(2)\" shape-rendering=\"crispEdges\">${grain_paths(art, grey)}</g>\n")
+    out.push(grain_mesh(1280, 640))
+    out.push(marks)
+    out.push("<circle class=\"ping\" cx=\"$target_x\" cy=\"$target_y\" r=\"23\" fill=\"none\" stroke=\"#d6d4ce\"/>")
+    out.push("<path transform=\"translate(742 340)\" fill=\"#f2f0eb\" d=\"$title\"/>")
+    out.push("<text x=\"746\" y=\"387\" $mono font-size=\"21\" fill=\"#9e9a94\">$line</text><path d=\"M746 410h44\" stroke=\"#e8344c\" stroke-width=\"3\"/>")
+    out.push("<g $mono font-size=\"14\" fill=\"#64615c\"><text x=\"36\" y=\"42\">FIG.01</text><text x=\"1090\" y=\"608\">DRAWN IN BLOOD</text></g>\n</svg>\n")
+    move out
+}
+
+/// A rounded stroke: a cubic curve (four points) whose radius goes from `r0` to `r1`.
+fn stroke(mut out: Vec<GrainDisc>, p: Vec<f32>, r0: f32, r1: f32) {
+    for step in 0..200u64 {
+        let t = step.to_f32() / 199.0
+        let u = 1.0 - t
+        let x = u * u * u * p[0] + 3.0 * u * u * t * p[2] + 3.0 * u * t * t * p[4] + t * t * t * p[6]
+        let y = u * u * u * p[1] + 3.0 * u * u * t * p[3] + 3.0 * u * t * t * p[5] + t * t * t * p[7]
+        out.push(GrainDisc { x: x, y: y, r: std.num.max(r0 + (r1 - r0) * t, 0.6) })
+    }
+}
+
+/// The subject, on a 320 grain square that fills the left half of the banner.
+fn shape(scale: f32, weight: f32) -> Vec<GrainDisc> {
+    let out: Vec<GrainDisc> = []
+    let w = scale * weight
+    stroke(mut out, [40.0 * scale, 270.0 * scale, 120.0 * scale, 250.0 * scale, 190.0 * scale, 90.0 * scale, 285.0 * scale, 40.0 * scale], 6.0 * w, 5.0 * w)
+    stroke(mut out, [70.0 * scale, 215.0 * scale, 85.0 * scale, 230.0 * scale, 110.0 * scale, 265.0 * scale, 122.0 * scale, 285.0 * scale], 9.0 * w, 9.0 * w)
+    stroke(mut out, [125.0 * scale, 155.0 * scale, 145.0 * scale, 170.0 * scale, 175.0 * scale, 205.0 * scale, 190.0 * scale, 228.0 * scale], 11.0 * w, 11.0 * w)
+    stroke(mut out, [185.0 * scale, 90.0 * scale, 205.0 * scale, 105.0 * scale, 232.0 * scale, 135.0 * scale, 245.0 * scale, 160.0 * scale], 9.0 * w, 9.0 * w)
+    move out
+}
+
+fn hero(grey: bool) -> str {
+    let craters: Vec<GrainDisc> = [GrainDisc { x: 158.0, y: 172.0, r: 6.0 }]
+    let drawing = grain_art(shape(1.0, 1.0), craters, 320)
+    let hot = if grey { "#e8344c" } else { "#e9e6e0" }
+    // Screen coordinates are grain coordinates times two.
+    let marks = grain_label("inbox", "316,344 240,250 170,250", 157, 257, "end", hot)
+    marks.push(grain_reticle(316, 344, hot))
+    marks.push(grain_label("projects", "430,230 500,290 560,290", 572, 297, "start", "#d6d4ce"))
+    marks.push(grain_node(430, 230))
+    marks.push(grain_label("agents", "192,500 260,560 320,560", 332, 567, "start", "#d6d4ce"))
+    marks.push(grain_node(192, 500))
+    grain_banner("SCAR, notes that stay", drawing, grey, marks, 316, 344, title(), "notes that stay")
+}
+
+fn icon(grey: bool) -> str {
+    let drawing = grain_art(shape(0.2, 2.1), [], 64)
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" shape-rendering=\"crispEdges\">\n<rect width=\"64\" height=\"64\" rx=\"9\" fill=\"#0c0c0c\"/>${grain_paths(drawing, grey)}\n</svg>\n"
+}
+
+fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            std.sys.write_text("assets/hero.svg", hero(false))?
+            std.sys.write_text("assets/hero-grey.svg", hero(true))?
+            std.sys.write_text("gui/scar.svg", icon(false))?
+            std.sys.write_text("gui/scar-grey.svg", icon(true))?
+            0
+        } catch { std.sys.IoError { .. } => 1 }
+    }
+}

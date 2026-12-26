@@ -1,5 +1,5 @@
 gui/build/
-notes-bin
+scar-bin
 app/.blood/
 app/.bctx/
 *.o

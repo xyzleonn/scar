@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 /// The lines of a text, each with the line end it has.
 fn pieces(text: str) -> Vec<str> {
@@ -617,13 +617,13 @@ fn follow_links(root: str, before: Vec<PageRef>, after: Vec<PageRef>, from: Page
         let now = moved_to(source, from, to)
         let found: Option<str> = try read_page(root, now)
         let .Some(body) = found else {
-            std.sys.Stdio.eprintln("notes: links not checked, cannot read: ${now.project}/${now.page}")
+            std.sys.Stdio.eprintln("scar: links not checked, cannot read: ${now.project}/${now.page}")
             continue
         }
         if relinked(body, source, before, after, from, to) is .Some(next) {
             let written: Option<()> = try rewrite_page(root, now, body, next)
             if written.is_none() {
-                std.sys.Stdio.eprintln("notes: links not updated in ${now.project}/${now.page}")
+                std.sys.Stdio.eprintln("scar: links not updated in ${now.project}/${now.page}")
                 continue
             }
             count += 1
@@ -659,25 +659,25 @@ pub fn rename_project(root: str, from: str, to: str) -> u64 needs { std.sys.Fs, 
 }
 
 fn guide() -> str {
-    r#"notes: Markdown pages in project folders. A page is named project/page.
+    r#"scar: Markdown pages in project folders. A page is named project/page.
 Read little: outline first, then only the section you need.
-  notes projects                         project names
-  notes list [project]                   page names
-  notes outline p/a                      headings with line numbers
-  notes read p/a [--section H | --lines N:M]
-  notes search TEXT [--project p] [--limit N]
-  notes tasks [--project p] [--all]      open tasks as page:line
-  notes links p/a                        links out (->) and in (<-)
-  notes new p/a [--text T]
-  notes append p/a TEXT [--section H]
-  notes replace p/a OLD NEW              OLD must stand exactly once
-  notes done p/a:LINE                    tick or untick a task
-  notes move p/a q/b | p q               page or project; links follow
-  notes delete p/a                       goes to .trash
-  notes trash ; notes untrash p/a        bring a deleted page back
-  notes recent [--project p] [--limit N] what changed last
-  notes history p/a ; notes restore p/a ID
-  notes open p/a                         show it to the user
+  scar projects                         project names
+  scar list [project]                   page names
+  scar outline p/a                      headings with line numbers
+  scar read p/a [--section H | --lines N:M]
+  scar search TEXT [--project p] [--limit N]
+  scar tasks [--project p] [--all]      open tasks as page:line
+  scar links p/a                        links out (->) and in (<-)
+  scar new p/a [--text T]
+  scar append p/a TEXT [--section H]
+  scar replace p/a OLD NEW              OLD must stand exactly once
+  scar done p/a:LINE                    tick or untick a task
+  scar move p/a q/b | p q               page or project; links follow
+  scar delete p/a                       goes to .trash
+  scar trash ; scar untrash p/a        bring a deleted page back
+  scar recent [--project p] [--limit N] what changed last
+  scar history p/a ; scar restore p/a ID
+  scar open p/a                         show it to the user
 Edit with replace or append; do not rewrite whole pages. Every change is in history.
 The project shell is the user's shell notes: read and edit, never make or move.
 Links: [[page]], [[project/page]], [[page|title]]. Folder: $$NOTES_DIR or ~/Documents/Notes.

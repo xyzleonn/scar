@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 /// A page named as `project/page`, without `.md`.
 @derive(std.Eq)

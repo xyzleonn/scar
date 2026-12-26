@@ -1,4 +1,4 @@
-namespace notes
+namespace scar
 
 @derive(std.Json)
 pub struct BrokenLink {

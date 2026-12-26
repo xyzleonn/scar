@@ -1,6 +1,6 @@
 #!/bin/sh
-# Exit codes of the built `notes`: 0 done, 1 refused, 2 wrong call.
-# usage: exit.sh path/to/notes
+# Exit codes of the built `scar`: 0 done, 1 refused, 2 wrong call.
+# usage: exit.sh path/to/scar
 bin=$(realpath "$1")
 dir=$(mktemp -d)
 trap 'chmod -R u+rwx "$dir"; rm -rf "$dir"' EXIT
@@ -12,7 +12,7 @@ want() {
     "$bin" "$@" >/dev/null 2>&1
     got=$?
     if [ "$got" != "$code" ]; then
-        echo "notes $*: exit $got, wanted $code"
+        echo "scar $*: exit $got, wanted $code"
         bad=1
     fi
 }
