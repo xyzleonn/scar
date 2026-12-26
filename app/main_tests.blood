@@ -136,6 +136,42 @@ test "earlier states can be listed and brought back" {
     }
 }
 
+test "count counts words" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "eins zwei drei" })?
+        assert run("/n", parsed(["count", "p/a"]))? == "3 words\n"
+        assert run("/n", parsed(["count", "p/a", "--json"]))?.trim() == r#"{"words":3}"#
+        run("/n", Cli.New { page: "p/eins", text: "eins" })?
+        assert run("/n", parsed(["count", "p/eins"]))? == "1 word\n"
+        run("/n", Cli.New { page: "p/leer", text: "" })?
+        assert run("/n", parsed(["count", "p/leer"]))? == "0 words\n"
+    }
+}
+
+test "count skips markers and marks" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "# Titel\n\n- [ ] erste\n- [x] zweite\n1. dritte\n2) vierte\n---\n#" })?
+        assert run("/n", parsed(["count", "p/a"]))? == "5 words\n"
+        run("/n", Cli.New { page: "p/ae", text: "Äpfel über Straße" })?
+        assert run("/n", parsed(["count", "p/ae"]))? == "3 words\n"
+    }
+}
+
+test "count reports a missing page" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "eins" })?
+        for cmd in [parsed(["read", "p/fehlt"])?, parsed(["count", "p/fehlt"])?] {
+            let message = try {
+                run("/n", cmd)?
+            } catch {
+                NoteError { message } => message
+                std.sys.IoError { .. } => "io"
+            }
+            assert message == "No such page: p/fehlt"
+        }
+    }
+}
+
 test "restore refuses what is not a state" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
         run("/n", parsed(["new", "p/a", "--text", "eins"]))?
