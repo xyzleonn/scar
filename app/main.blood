@@ -33,6 +33,11 @@ pub enum Cli {
         @cli.Command(long: "lines", help: "only these lines: N, N:M or N:")
         lines: str = "",
     },
+    /// The three most frequent words of a page
+    Top {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+    },
     /// Show a page in the running window
     Open {
         @cli.Command(positional: true, help: "project/page")
@@ -352,6 +357,45 @@ fn words_in(text: str) -> u64 {
     count
 }
 
+/// A letter or digit of this program's words: a-z, A-Z, the umlauts and ß.
+fn is_word_char(c: u32) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        || c == 'ä' || c == 'ö' || c == 'ü' || c == 'Ä' || c == 'Ö' || c == 'Ü' || c == 'ß'
+}
+
+/// At most three `count word` lines of the text's most frequent words;
+/// equal counts follow each other in alphabetical order.
+fn top_output(text: str) -> str {
+    let counts: Map<str, u64> = Map.new()
+    let word = ""
+    for c in text.chars() {
+        if is_word_char(c) {
+            std.text.push_char(mut word, std.text.lower_char(c))
+        } else if !word.is_empty() {
+            let so_far = counts.lookup(word.clone()) ?? 0
+            counts.insert(move word.clone(), so_far + 1)
+            word = ""
+        }
+    }
+    if !word.is_empty() {
+        let so_far = counts.lookup(word.clone()) ?? 0
+        counts.insert(move word.clone(), so_far + 1)
+    }
+    let words: Vec<str> = []
+    counts.for_each { word, _ => words.push(word.clone()) }
+    words.sort_by { a, b =>
+        let (ca, cb) = (counts.lookup(a.clone()) ?? 0, counts.lookup(b.clone()) ?? 0)
+        if ca == cb { a.cmp(b) } else { cb.cmp(ca) }
+    }
+    let shown: Vec<str> = []
+    for w in words {
+        if shown.len() < 3 {
+            shown.push(w.clone())
+        }
+    }
+    line_list([ "${counts.lookup(w.clone()) ?? 0} $w" for w in shown ])
+}
+
 /// The page's text; unreadable text is reported with its path.
 fn text_of(root: str, r: PageRef) -> str needs { std.sys.Fs } fails { std.sys.IoError, NoteError } {
     let path = path_of(root, r)?
@@ -417,6 +461,10 @@ pub fn run(root: str, cmd: Cli) -> str needs { std.sys.Fs, std.sys.Stdio, std.sy
         .Read { page, json, section, lines } => {
             let text = part_of(text_of(root, parse_ref(page)?)?, section, lines)?
             if json { "${std.json.encode(PageText { page: page.clone(), text: move text })}\n" } else { text }
+        }
+        .Top { page } => {
+            let text = text_of(root, parse_ref(page)?)?
+            top_output(text)
         }
         .Open { page } => {
             let r = parse_ref(page)?
