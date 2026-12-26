@@ -47,7 +47,7 @@ Files: `site/vendor/landing-base/public/fonts/` (bundled locally in `fonts/blood
 
 **Drop** (viewBox `0 0 1024 1024`):
 `M494.75 307.37a20 20 0 0 1 34.5 0L648.24 509.99a158 158 0 1 1-272.48 0Z`
-App icon: ground `#0e0e0e`, corner radius 224.
+App icon: the grain scar, `gui/scar.svg`, drawn by `tools/assets.blood`.
 
 **Halftone illustrations.** Offset dot grid where brightness drives the size of square ink dots (`site/Halftone.ts`). Motifs: moon, clock, disk, airlock.
 
