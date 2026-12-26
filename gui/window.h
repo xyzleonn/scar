@@ -233,7 +233,7 @@ struct Window : QMainWindow {
         resize(1000, 680);
 
         QFont font;
-        font.setFamilies({"OpenMono Kinky", "OpenMono Nerd", "OpenMono", "JetBrainsMono Nerd Font", "monospace"});
+        font.setFamilies({"JetBrainsMono Nerd Font", "FiraCode Nerd Font", "Hack Nerd Font", "CaskaydiaCove Nerd Font", "MesloLGS Nerd Font", "OpenMono", "monospace"});
         font.setStyleHint(QFont::Monospace);
         font.setPointSize(12);
         setFont(font);

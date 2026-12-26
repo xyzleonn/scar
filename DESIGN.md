@@ -31,7 +31,7 @@ punctuation & comment `#686868` (comment italic), code `#e3e1dd`.
 
 | Role | Font | Details |
 |---|---|---|
-| Body & UI | OpenMono Kinky (Anomaly, Iosevka-based) | 15–16 px, line-height 1.65 |
+| Body & UI | JetBrainsMono Nerd Font (as in Bloodline), then other Nerd fonts, OpenMono | 15–16 px, line-height 1.65 |
 | Section titles | OpenMono Cond 500 | UPPERCASE, 1.3×, tracking `.04em` |
 | Wordmark | Anton | bone capitals, in artwork only |
 

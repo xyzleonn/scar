@@ -9,7 +9,7 @@ static int runCapture(QApplication &app, const QString &root) {
         "QLabel { border: none; color: #dc1f3a; font-weight: bold; letter-spacing: 1px; }"
         "QLineEdit { background: #131211; color: #f2f2f2; border: 1px solid #262626; padding: 10px; font-size: 13pt; }");
     QFont font;
-    font.setFamilies({"OpenMono Kinky", "OpenMono Nerd", "JetBrainsMono Nerd Font", "monospace"});
+    font.setFamilies({"JetBrainsMono Nerd Font", "FiraCode Nerd Font", "Hack Nerd Font", "CaskaydiaCove Nerd Font", "MesloLGS Nerd Font", "OpenMono", "monospace"});
     box.setFont(font);
     box.setFixedWidth(560);
 
