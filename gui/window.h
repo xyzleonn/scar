@@ -78,6 +78,7 @@ struct Window : QMainWindow {
         auto *addProject = new QPushButton;
         add->setObjectName("addPage");
         addProject->setObjectName("addProject");
+        sideLayout->addWidget(new brand::Header);
         sideLayout->addWidget(tree);
         sideLayout->addWidget(add);
         sideLayout->addWidget(addProject);
@@ -217,6 +218,7 @@ struct Window : QMainWindow {
         welcome = new Welcome(root);
         pages->addWidget(split);
         pages->addWidget(welcome);
+        pages->setObjectName("pages");
         setCentralWidget(pages);
         texts.push_back([this] { welcome->retranslate(); });
         connect(welcome->english, &QPushButton::clicked, this, [this] { setGerman(false); });
@@ -238,6 +240,7 @@ struct Window : QMainWindow {
         editor->setFont(font);
         setStyleSheet(
             "QMainWindow, QTextEdit, QTextBrowser, QTreeWidget, QStatusBar, QDialog { background: #0a0a0a; color: #f2f2f2; }"
+            "#pages { border-top: 2px solid #b12235; }"
             "QLabel { color: #f2f2f2; }"
             "QTextEdit, QLineEdit { selection-background-color: #dc1f3a; selection-color: #ffffff; }"
             "QLineEdit { background: #131211; color: #f2f2f2; border: 1px solid #262626; padding: 6px; }"

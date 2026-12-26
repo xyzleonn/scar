@@ -58,6 +58,7 @@ Drawn by `tools/assets.blood` (`blood run tools/assets.blood`). Change the pictu
 | File | Use |
 |---|---|
 | `assets/hero.svg` | README banner, 1280 x 640 (`hero-grey.svg` is the alternate) |
+| `gui/art.h` | the window's header mark, wordmark and empty-page drawing, painted by `gui/brand.h`; the window also has a 2 px red top line |
 | `gui/scar.svg` | app icon, coarser grain and heavier strokes (`scar-grey.svg` is the alternate) |
 
 No pixel art and no flat vector marks. Below about 32 px leave out craters and the crosshair.

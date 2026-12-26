@@ -1,10 +1,11 @@
 // The first page of the window: a few words and the choices worth making once.
 #pragma once
+#include "brand.h"
 #include "lang.h"
 #include <QtWidgets>
 
 struct Welcome : QWidget {
-    QLabel *title = new QLabel("scar");
+    brand::Header *title = new brand::Header(80);
     QLabel *intro = new QLabel;
     QLabel *folderText = new QLabel;
     QPushButton *folder = new QPushButton;

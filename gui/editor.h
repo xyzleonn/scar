@@ -1,4 +1,5 @@
 #pragma once
+#include "brand.h"
 #include "blocks.h"
 #include "index.h"
 #include "spell.h"
@@ -495,6 +496,7 @@ struct Editor : QTextEdit {
         // Qt's own placeholder stops after the first line.
         if (document()->isEmpty() && !hint.isEmpty()) {
             QPainter p(viewport());
+            brand::drawEmptyPage(p, viewport()->size());
             p.setPen(QColor("#686868"));
             const int margin = int(document()->documentMargin());
             p.drawText(viewport()->rect().adjusted(margin, margin, -margin, 0), Qt::AlignTop | Qt::TextWordWrap, hint);
