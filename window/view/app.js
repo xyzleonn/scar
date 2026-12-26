@@ -382,7 +382,9 @@ function say(text) {
   say.timer = setTimeout(() => { $("status").textContent = ""; }, 6000);
 }
 function countWords() {
-  const n = state.open ? (editor.value.trim().match(/\S+/g) || []).length : 0;
+  // List numbers and checkboxes are markup, and so is anything without a letter or digit.
+  const text = editor.value.replace(/^\s*(?:[-*+]\s+\[[ xX]\]|\d+[.)])(?=\s|$)/gm, "");
+  const n = state.open ? text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length : 0;
   $("words").textContent = state.open ? n + (n === 1 ? " word" : " words") : "";
 }
 function setText(text) {
