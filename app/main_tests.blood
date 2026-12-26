@@ -136,6 +136,37 @@ test "earlier states can be listed and brought back" {
     }
 }
 
+test "top prints the three most frequent words" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "blood blood blood — blood, zebra zebra Äpfel apfel..." })?
+        assert run("/n", parsed(["top", "p/a"]))? == "4 blood\n2 zebra\n1 apfel\n"
+        run("/n", Cli.New { page: "p/b", text: "eins zwei" })?
+        assert run("/n", parsed(["top", "p/b"]))? == "1 eins\n1 zwei\n"
+        run("/n", Cli.New { page: "p/c", text: "«…leer! – 42»" })?
+        assert run("/n", parsed(["top", "p/c"]))? == "1 42\n1 leer\n"
+        run("/n", Cli.New { page: "p/d", text: "" })?
+        assert run("/n", parsed(["top", "p/d"]))? == ""
+    }
+}
+
+test "top fails like read when the page is missing" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        let read_message = try {
+            run("/n", Cli.Read { page: "p/fehlt", json: false })?
+        } catch {
+            NoteError { message } => message
+            std.sys.IoError { kind, path } => "io $kind $path"
+        }
+        let top_message = try {
+            run("/n", Cli.Top { page: "p/fehlt" })?
+        } catch {
+            NoteError { message } => message
+            std.sys.IoError { kind, path } => "io $kind $path"
+        }
+        assert top_message == read_message
+    }
+}
+
 test "restore refuses what is not a state" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
         run("/n", parsed(["new", "p/a", "--text", "eins"]))?
