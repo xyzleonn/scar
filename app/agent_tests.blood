@@ -1,0 +1,261 @@
+namespace notes
+
+fn cmd(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Unix, std.sys.Clock, std.sys.Net } fails { std.sys.IoError, NoteError, cli.Usage } {
+    run("/n", parsed(guard_text(argv)))?
+}
+
+/// The message a command is refused with.
+fn refusal(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Unix, std.sys.Clock, std.sys.Net } {
+    try {
+        let _out = cmd(argv)?
+        "not refused"
+    } catch {
+        NoteError { message } => message
+        std.sys.IoError { kind } => "file error $kind"
+        cli.Usage { .. } => "wrong call"
+    }
+}
+
+test "outline and reading a part" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "# T\nintro\n## One\na\n```\n# not a heading\n```\n### Deeper\nb\n## Two\nc\n"])?
+        assert cmd(["outline", "p/a"])? == "p/a: 11 lines\n1: # T\n3: ## One\n8: ### Deeper\n10: ## Two\n"
+        assert cmd(["read", "p/a", "--section", "one"])? == "## One\na\n```\n# not a heading\n```\n### Deeper\nb\n"
+        assert cmd(["read", "p/a", "--section", "## Two"])? == "## Two\nc\n"
+        assert cmd(["read", "p/a", "--lines", "2:3"])? == "intro\n## One\n"
+        assert cmd(["read", "p/a", "--lines", "10"])? == "## Two\n"
+        assert cmd(["read", "p/a", "--lines", "10:"])? == "## Two\nc\n"
+        assert refusal(["read", "p/a", "--section", "Three"]) == "No such section: Three"
+        assert refusal(["read", "p/a", "--lines", "x"]) == "--lines takes N, N:M or N: (got x)"
+    }
+}
+
+test "replace changes one exact place" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "one\r\ntwo\r\ntwo\r\n"])?
+        assert cmd(["replace", "p/a", "one\ntwo", "1\n2"])? == "Replaced: p/a\n"
+        assert cmd(["read", "p/a"])? == "1\r\n2\r\ntwo\r\n"
+        assert refusal(["replace", "p/a", "nope", "x"]) == "Text not found in p/a"
+        cmd(["append", "p/a", "two two"])?
+        assert refusal(["replace", "p/a", "two", "x"]) == "Text stands 3 times in p/a, give more of it"
+        assert states("/n", parse_ref("p/a")?)?.len() >= 1
+    }
+}
+
+test "append under a heading" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "## One\na\n\n## Two\nc\n"])?
+        cmd(["append", "p/a", "- new", "--section", "One"])?
+        assert cmd(["read", "p/a"])? == "## One\na\n- new\n\n## Two\nc\n"
+        cmd(["append", "p/a", "- end", "--section", "Two"])?
+        assert cmd(["read", "p/a"])? == "## One\na\n- new\n\n## Two\nc\n- end\n"
+        assert refusal(["append", "p/a", "x", "--section", "Nix"]) == "No such section: Nix"
+    }
+}
+
+test "done ticks and unticks a task by its line" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "x\n  - [ ] first [ ]\n"])?
+        assert cmd(["done", "p/a:2"])? == "Done: p/a:2\n"
+        assert cmd(["read", "p/a"])? == "x\n  - [x] first [ ]\n"
+        assert cmd(["done", "p/a:2"])? == "Open: p/a:2\n"
+        assert refusal(["done", "p/a:1"]) == "No task on p/a:1"
+        assert refusal(["done", "p/a"]) == "Please write it as project/page:line: p/a"
+    }
+}
+
+test "search and tasks stay short" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "- [ ] k1\n- [ ] k2\n- [ ] k3\n"])?
+        assert cmd(["search", "k", "--limit", "2"])? == "p/a:1: - [ ] k1\np/a:2: - [ ] k2\n... 1 more (--limit 0 shows all)\n"
+        assert cmd(["search", "k", "--limit", "0"])?.split("\n").len() == 4
+        assert cmd(["tasks", "--limit", "1"])? == "p/a:1: [ ] k1\n... 2 more (--limit 0 shows all)\n"
+        assert refusal(["search", " "]) == "search needs some text"
+        let long = "${std.text.repeat("ä", 300)}NEEDLE${std.text.repeat("ö", 300)}"
+        cmd(["new", "p/long", "--text", long])?
+        let out = cmd(["search", "needle"])?
+        assert out.len() < 260
+        assert out.contains("NEEDLE")
+    }
+}
+
+test "lone carriage returns end lines" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "one\rtwo\r- [ ] t\r"])?
+        assert cmd(["tasks"])? == "p/a:3: [ ] t\n"
+        assert cmd(["search", "two"])? == "p/a:2: two\n"
+    }
+}
+
+test "delete moves the page to the trash" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "keep me"])?
+        assert cmd(["delete", "p/a"])?.starts_with("Deleted: p/a (kept as /n/.trash/p/a.")
+        assert refusal(["read", "p/a"]) == "No such page: p/a"
+        assert std.sys.Fs.list("/n/.trash/p")?.len() == 1
+        assert states("/n", parse_ref("p/a")?)?.len() == 1
+    }
+}
+
+test "move takes links and history along" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/old", "--text", "self [[old]]"])?
+        cmd(["new", "p/near", "--text", "[[old]] [[old|Name]] [[p/old#part]] `[[old]]`\n```\n[[old]]\n```\n"])?
+        cmd(["new", "q/far", "--text", "[[old]] [[older]]"])?
+        cmd(["append", "p/old", "more"])?
+        assert cmd(["move", "p/old", "p/new"])? == "Moved: p/old -> p/new (links updated in 3 pages)\n"
+        assert cmd(["read", "p/new"])? == "self [[new]]\nmore\n"
+        assert cmd(["read", "p/near"])? == "[[new]] [[new|Name]] [[p/new#part]] `[[old]]`\n```\n[[old]]\n```\n"
+        assert cmd(["read", "q/far"])? == "[[new]] [[older]]"
+        assert states("/n", parse_ref("p/new")?)?.len() >= 2
+        // Another project: a bare name would no longer mean the same page.
+        cmd(["new", "r/x", "--text", "[[near]]"])?
+        cmd(["move", "p/near", "q/near2"])?
+        assert cmd(["read", "r/x"])? == "[[near2]]"
+        cmd(["new", "t/near2", "--text", ""])?
+        cmd(["move", "q/near2", "z/near2"])?
+        assert cmd(["read", "r/x"])? == "[[z/near2]]"
+        assert refusal(["move", "p/new", "q/far"]) == "Page already exists: q/far"
+        assert refusal(["move", "p/nix", "p/z"]) == "No such page: p/nix"
+    }
+}
+
+test "the guide names every command" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        let text = cmd(["guide"])?
+        for name in ["projects", "list", "outline", "read", "search", "tasks", "links", "new", "append", "replace", "done", "move", "delete", "history", "restore", "open"] {
+            assert text.contains("notes $name")
+        }
+        assert text.len() < 2200
+    }
+}
+
+test "a move keeps every link on its page" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "[[b]]"])?
+        cmd(["new", "p/b", "--text", ""])?
+        cmd(["new", "q/b", "--text", ""])?
+        cmd(["move", "p/a", "q/a"])?
+        assert cmd(["read", "q/a"])? == "[[p/b]]"
+        cmd(["new", "q/x", "--text", ""])?
+        cmd(["new", "p/n", "--text", "[[x]]"])?
+        cmd(["new", "a/y", "--text", ""])?
+        cmd(["move", "a/y", "a/x"])?
+        assert cmd(["read", "p/n"])? == "[[q/x]]"
+    }
+}
+
+test "names a link cannot say are refused" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", ""])?
+        for bad in ["p/C# tips", "p/a|b", "p/x]]y", "p/[[z", "p/end ", "p/ start"] {
+            assert refusal(["move", "p/a", bad.clone()]).starts_with("a link cannot name this")
+            assert refusal(["new", bad.clone()]).starts_with("a link cannot name this")
+        }
+    }
+}
+
+test "arguments around the text" {
+    assert guard_text(["append", "p/a", "--section=H"]).len() == 3
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "## H\nb\n"])?
+        cmd(["append", "p/a", "--- z", "--section=H"])?
+        assert cmd(["read", "p/a"])? == "## H\nb\n--- z\n"
+        assert cmd(["search", "--limit", "3", "b"])? == "p/a:2: b\n"
+    }
+}
+
+test "replace across mixed line ends and overlaps" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "one\r\ntwo\nthree\r\n"])?
+        cmd(["replace", "p/a", "two\nthree", "2\n3"])?
+        assert cmd(["read", "p/a"])? == "one\r\n2\r\n3\r\n"
+        cmd(["new", "p/b", "--text", "aaa"])?
+        assert refusal(["replace", "p/b", "aa", "x"]) == "Text stands 2 times in p/b, give more of it"
+    }
+}
+
+test "a tab-indented line is no heading" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a", "--text", "\t# x\n   # y\n"])?
+        assert cmd(["outline", "p/a"])? == "p/a: 2 lines\n2: # y\n"
+    }
+}
+
+test "the trash gives a page back" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/a.b", "--text", "one"])?
+        assert cmd(["trash"])? == ""
+        cmd(["delete", "p/a.b"])?
+        assert cmd(["trash"])?.starts_with("p/a.b  ")
+        cmd(["new", "p/a.b", "--text", "two"])?
+        assert refusal(["untrash", "p/a.b"]) == "Page already exists: p/a.b"
+        cmd(["delete", "p/a.b"])?
+        assert cmd(["untrash", "p/a.b"])? == "Restored: p/a.b\n"
+        assert cmd(["read", "p/a.b"])? == "two"
+        assert refusal(["untrash", "p/zzz"]) == "Nothing in the trash for p/zzz"
+    }
+}
+
+test "recent lists pages with their time" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        assert cmd(["recent"])? == ""
+        cmd(["new", "p/a", "--text", "x"])?
+        cmd(["new", "q/b", "--text", "y"])?
+        let all = cmd(["recent"])?
+        assert all.contains("p/a  ") && all.contains("q/b  ")
+        assert cmd(["recent", "--limit", "1"])?.lines().len() == 1
+        assert cmd(["recent", "--project", "q"])?.starts_with("q/b  ")
+    }
+}
+
+test "odd files do not stop the lists" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        std.sys.Fs.make_dir_all("/n/.trash/p")?
+        std.sys.write_text("/n/.trash/p/x.99999999999999999.md", "a")?
+        std.sys.write_text("/n/.trash/p/y.-5.md", "b")?
+        std.sys.write_text("/n/.trash/p/z.1700000000000.md", "c")?
+        assert cmd(["trash"])? == "p/z  2023-11-14T22:13:20Z\n"
+    }
+}
+
+test "move renames a project and links follow" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "old/a", "--text", "[[b]] [[old/b]]\n"])?
+        cmd(["new", "old/b", "--text", "[[a]]\n"])?
+        cmd(["new", "other/c", "--text", "[[old/a]]\n"])?
+        cmd(["new", "old/gone", "--text", "g\n"])?
+        cmd(["delete", "old/gone"])?
+        assert cmd(["move", "old", "new"])? == "Renamed: old -> new (links updated in 2 pages)\n"
+        assert cmd(["projects"])? == "new\nother\n"
+        assert cmd(["read", "new/a"])? == "[[b]] [[new/b]]\n"
+        assert cmd(["read", "new/b"])? == "[[a]]\n"
+        assert cmd(["read", "other/c"])? == "[[new/a]]\n"
+        assert cmd(["untrash", "new/gone"])?.starts_with("Restored")
+        assert refusal(["move", "new", "other"]) == "Project already exists: other"
+        assert refusal(["move", "nothing", "x"]) == "No such project: nothing"
+        assert refusal(["move", "new", "x/y"]) == "Move takes two pages or two projects"
+    }
+}
+
+test "the shell's notes are read and changed in place" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        cmd(["new", "p/x", "--text", "x\n"])?
+        std.sys.write_text("/n/2026 1.txt", "# Einkauf\nMilch\n")?
+        assert cmd(["projects"])? == "p\nshell\n"
+        assert cmd(["list", "shell"])? == "shell/2026 1\n"
+        assert cmd(["read", "shell/2026 1"])? == "# Einkauf\nMilch\n"
+        cmd(["append", "shell/2026 1", "Eier"])?
+        assert std.sys.Fs.read_text("/n/2026 1.txt")? == "# Einkauf\nMilch\nEier\n"
+        let kept = "The shell's notes stay where they are: they cannot be made, renamed or moved here"
+        assert refusal(["new", "shell/y"]) == kept
+        assert refusal(["move", "shell/2026 1", "p/y"]) == kept
+        assert refusal(["move", "p/x", "shell/y"]) == kept
+        assert refusal(["move", "shell", "s"]) == kept
+        assert refusal(["move", "p", "shell"]) == kept
+        cmd(["delete", "shell/2026 1"])?
+        assert cmd(["untrash", "shell/2026 1"])? == "Restored: shell/2026 1\n"
+        assert std.sys.Fs.read_text("/n/2026 1.txt")?.starts_with("# Einkauf")
+        assert !std.sys.Fs.exists("/n/shell")?
+    }
+}

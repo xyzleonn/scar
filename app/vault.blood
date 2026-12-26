@@ -1,0 +1,222 @@
+namespace notes
+
+/// A page named as `project/page`, without `.md`.
+@derive(std.Eq)
+pub struct PageRef {
+    pub project: str,
+    pub page: str,
+}
+
+/// A request the vault refuses, with a message for the user.
+pub struct NoteError {
+    pub message: str,
+}
+
+/// True for a single path part that is neither empty nor hidden.
+fn plain_name(s: str) -> bool {
+    for i in 0..s.len() {
+        if s.byte(i) < ' ' || s.byte(i) == 127 {
+            return false
+        }
+    }
+    !s.is_empty() && !s.starts_with(".") && !s.contains("/") && !s.contains("\\")
+}
+
+/// Fails for a new name that `[[project/page]]` cannot say.
+pub fn require_linkable(r: PageRef) fails { NoteError } {
+    for part in [r.project.clone(), r.page.clone()] {
+        if part.trim() != part || part.contains("#") || part.contains("|") || part.contains("[[") || part.contains("]]") {
+            fail NoteError { message: "a link cannot name this: ${r.project}/${r.page}" }
+        }
+    }
+}
+
+pub fn parse_ref(s: str) -> PageRef fails { NoteError } {
+    let parts = s.split("/")
+    if parts.len() != 2 {
+        fail NoteError { message: "Please write the page as project/page: $s" }
+    }
+    let project = parts[0].clone()
+    let page = strip_md(parts[1])
+    if !plain_name(project) || !plain_name(page) {
+        fail NoteError { message: "page name not allowed: $s" }
+    }
+    PageRef { project: move project, page: move page }
+}
+
+fn strip_md(name: str) -> str {
+    if name.ends_with(".md") {
+        name[0..name.len() - 3].clone()
+    } else {
+        name.clone()
+    }
+}
+
+pub fn path_of(root: str, r: PageRef) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if shell_notes(root, r.project)? {
+        return "$root/${r.page}.txt"
+    }
+    "$root/${r.project}/${r.page}.md"
+}
+
+/// The user's shell keeps notes as .txt files straight in the folder. They show as the
+/// project "shell", unless a real folder has that name, and stay where they are.
+pub fn shell_notes(root: str, project: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    project == "shell" && !std.sys.Fs.exists("$root/shell")?
+}
+
+fn require_movable(root: str, project: str) needs { std.sys.Fs } fails { std.sys.IoError, NoteError } {
+    if shell_notes(root, project)? {
+        fail NoteError { message: "The shell's notes stay where they are: they cannot be made, renamed or moved here" }
+    }
+}
+
+/// Names of the files of one kind in a folder, without the ending, sorted.
+fn names_in(entries: Vec<std.sys.DirEntry>, ending: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for e in entries {
+        if e.kind == .File && plain_name(e.name) && e.name.ends_with(ending) {
+            let name = e.name[0..e.name.len() - ending.len()].clone()
+            if plain_name(name) {
+                names.push(name)
+            }
+        }
+    }
+    names.sort()
+    names
+}
+
+/// What stands at `path` itself; a link is reported as a link.
+fn kind_at(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? {
+        return .None
+    }
+    .Some(std.sys.Fs.lstat(path)?.kind)
+}
+
+fn is_real_dir(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    kind_at(path)? == .Some(.Dir)
+}
+
+/// Fails unless both the project folder and the page are real, not links.
+pub fn require_page(root: str, r: PageRef) needs { std.sys.Fs } fails { std.sys.IoError, NoteError } {
+    let folder = shell_notes(root, r.project)? || is_real_dir("$root/${r.project}")?
+    let real = folder && kind_at(path_of(root, r)?)? == .Some(.File)
+    if !real {
+        fail NoteError { message: "No such page: ${r.project}/${r.page}" }
+    }
+}
+
+pub fn projects(root: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    if !std.sys.Fs.exists(root)? {
+        return out
+    }
+    for e in std.sys.Fs.list(root)? {
+        if e.kind == .Dir && plain_name(e.name) {
+            out.push(e.name.clone())
+        }
+    }
+    if shell_notes(root, "shell")? && !names_in(std.sys.Fs.list(root)?, ".txt").is_empty() {
+        out.push("shell")
+    }
+    out.sort()
+    out
+}
+
+pub struct Listing {
+    pub pages: Vec<PageRef>,
+    /// Project folders that could not be listed.
+    pub unreadable: Vec<str>,
+}
+
+pub fn listing(root: str, project: str) -> Listing needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<PageRef> = []
+    let unreadable: Vec<str> = []
+    for p in projects(root)? {
+        if !project.is_empty() && p != project {
+            continue
+        }
+        let shell = shell_notes(root, p)?
+        let dir = if shell { "$root" } else { "$root/$p" }
+        let found: Option<Vec<std.sys.DirEntry>> = try std.sys.Fs.list(dir)
+        let .Some(entries) = found else {
+            unreadable.push(p.clone())
+            continue
+        }
+        for n in names_in(entries, if shell { ".txt" } else { ".md" }) {
+            out.push(PageRef { project: p.clone(), page: n.clone() })
+        }
+    }
+    Listing { pages: move out, unreadable: move unreadable }
+}
+
+pub fn pages(root: str, project: str) -> Vec<PageRef> needs { std.sys.Fs } fails { std.sys.IoError } {
+    listing(root, project)?.pages
+}
+
+/// Fails for a project name that no folder has.
+pub fn require_project(root: str, project: str) needs { std.sys.Fs } fails { std.sys.IoError, NoteError } {
+    if !project.is_empty() && !projects(root)?.contains(project) {
+        fail NoteError { message: "No such project: $project" }
+    }
+}
+
+pub fn read_page(root: str, r: PageRef) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, NoteError } {
+    require_page(root, r)?
+    std.sys.Fs.read_text(path_of(root, r)?)?
+}
+
+/// Creates a page. An existing entry of that name is never replaced.
+pub fn new_page(root: str, r: PageRef, text: str) needs { std.sys.Fs } fails { std.sys.IoError, NoteError } {
+    std.sys.Fs.make_dir_all(root)?
+    require_movable(root, r.project)?
+    std.sys.Fs.with_lock("$root/.lock", .Exclusive) {
+        let dir = "$root/${r.project}"
+        if std.sys.Fs.exists(dir)? && !is_real_dir(dir)? {
+            fail NoteError { message: "not a project folder: ${r.project}" }
+        }
+        let made = !std.sys.Fs.exists(dir)?
+        std.sys.Fs.make_dir_all(dir)?
+        // A page that cannot be written leaves no empty project behind.
+        errdefer drop_empty(dir, made)
+        let path = path_of(root, r)?
+        if std.sys.Fs.exists(path)? {
+            fail NoteError { message: "Page already exists: ${r.project}/${r.page}" }
+        }
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(text))?
+    }?
+}
+
+fn drop_empty(dir: str, made: bool) needs { std.sys.Fs } {
+    if made {
+        let _removed: Option<()> = try std.sys.Fs.remove(dir)
+    }
+}
+
+/// Adds `text` as new lines at the end of an existing page.
+pub fn append_page(root: str, r: PageRef, text: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed, NoteError } {
+    require_page(root, r)?
+    std.sys.Fs.with_lock("$root/.lock", .Exclusive) {
+        let body = read_page(root, r)?
+        if text.is_empty() {
+            return
+        }
+        // The page's own line ends are kept.
+        let end = if body.contains("\r\n") { "\r\n" } else { "\n" }
+        let added = ""
+        if !body.is_empty() && !body.ends_with("\n") {
+            added.push(end)
+        }
+        added.push(text.replace("\r\n", "\n").replace("\n", end))
+        if !text.ends_with("\n") {
+            added.push(end)
+        }
+        keep(root, r, std.bytes.of_str(body).view_of())?
+        // Only the new bytes are written: the file keeps its mode and links, and an
+        // edit made by someone else in the meantime is not replaced.
+        let fd = std.sys.Fs.open(path_of(root, r)?, .Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(added))?
+    }?
+}

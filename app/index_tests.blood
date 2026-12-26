@@ -1,0 +1,103 @@
+namespace notes
+
+test "tasks skip code blocks and line ends" {
+    let t = tasks_in("- [ ] a\r\n  * [x] b\n```\n- [ ] nicht\n```\n-[ ] auch nicht")
+    assert t.len() == 2
+    assert t[0].line == 1
+    assert !t[0].done
+    assert t[0].text == "a"
+    assert t[1].line == 2
+    assert t[1].done
+    assert t[1].text == "b"
+}
+
+test "links skip code and duplicates" {
+    let l = links_in("[[a]] und [[p/b]] [[a]]\n```\n[[code]]\n```\n`[[inline]]` [[ ]]")
+    assert l.len() == 2
+    assert l[0] == "a"
+    assert l[1] == "p/b"
+}
+
+fn ref_of(project: str, page: str) -> PageRef {
+    PageRef { project: project.clone(), page: page.clone() }
+}
+
+test "links resolve to the own project first" {
+    let all: Vec<PageRef> = [ref_of("p", "a"), ref_of("q", "a"), ref_of("q", "b")]
+    let here = ref_of("q", "b")
+    assert resolve_link(all, here, "a") == .Some(ref_of("q", "a"))
+    assert resolve_link(all, here, "p/a") == .Some(ref_of("p", "a"))
+    assert resolve_link(all, ref_of("r", "x"), "a") == .Some(ref_of("p", "a"))
+    assert resolve_link(all, here, "fehlt").is_none()
+}
+
+test "search ignores case and keeps to the project" {
+    provide { std.sys.MemFs } {
+        new_page("/n", ref_of("p", "a"), "eins\nÜBER uns")?
+        new_page("/n", ref_of("q", "b"), "über alles")?
+        assert search("/n", "", "über")?.hits.len() == 2
+        let only = search("/n", "p", "über")?
+        assert only.hits.len() == 1
+        assert only.hits[0].page == "p/a"
+        assert only.hits[0].line == 2
+        assert only.hits[0].text == "ÜBER uns"
+    }
+}
+
+test "search names unreadable pages and keeps the rest" {
+    provide { std.sys.MemFs } {
+        new_page("/n", ref_of("p", "a"), "wort")?
+        let bad: Vec<u8> = [0xff, 0xfe]
+        std.sys.Fs.write("/n/p/b.md", bad)?
+        let found = search("/n", "", "wort")?
+        assert found.hits.len() == 1
+        assert found.unreadable.len() == 1
+        assert found.unreadable[0] == "p/b"
+        assert all_tasks("/n", "", true)?.unreadable.len() == 1
+    }
+}
+
+test "open tasks leave out done ones" {
+    provide { std.sys.MemFs } {
+        new_page("/n", ref_of("p", "a"), "- [ ] offen\n- [x] fertig")?
+        let open = all_tasks("/n", "", false)?
+        assert open.hits.len() == 1
+        assert open.hits[0].text == "[ ] offen"
+        let every = all_tasks("/n", "", true)?
+        assert every.hits.len() == 2
+        assert every.hits[1].text == "[x] fertig"
+    }
+}
+
+test "backlinks name each linking page once" {
+    provide { std.sys.MemFs } {
+        new_page("/n", ref_of("p", "ziel"), "[[ziel]]")?
+        new_page("/n", ref_of("p", "a"), "[[ziel]] und [[p/ziel]]")?
+        new_page("/n", ref_of("q", "b"), "[[anderes]]")?
+        let back = backlinks("/n", ref_of("p", "ziel"))?
+        assert back.pages.len() == 1
+        assert back.pages[0] == "p/a"
+    }
+}
+
+test "inline backticks at line start do not open a block" {
+    let text = "```npm test```\n- [ ] wichtig\n[[a]]"
+    assert tasks_in(text).len() == 1
+    assert links_in(text).len() == 1
+}
+
+test "a block closes only on its own fence" {
+    let t = tasks_in("~~~\n```\n- [ ] drin\n~~~\n- [ ] draussen")
+    assert t.len() == 1
+    assert t[0].text == "draussen"
+    let long = tasks_in("````\n```\n- [ ] drin\n```\n````\n- [ ] danach")
+    assert long.len() == 1
+    assert long[0].text == "danach"
+    let info = tasks_in("```\n```sh\n- [ ] drin\n```\n- [ ] danach")
+    assert info.len() == 1
+    assert info[0].text == "danach"
+}
+
+test "a fence indented four spaces is not a fence" {
+    assert tasks_in("    ```\n- [ ] da").len() == 1
+}

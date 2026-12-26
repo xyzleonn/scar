@@ -1,0 +1,144 @@
+namespace notes
+
+@derive(std.Json)
+pub struct BrokenLink {
+    pub page: str,
+    pub target: str,
+}
+
+@derive(std.Json)
+pub struct DoctorReport {
+    pub pages: u64,
+    pub broken: Vec<BrokenLink>,
+    pub empty: Vec<str>,
+    pub unreadable: Vec<str>,
+}
+
+/// Checks every page for broken `[[links]]`, empty pages, and invalid UTF-8.
+pub fn doctor(root: str) -> DoctorReport needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found = listing(root, "")?
+    let broken: Vec<BrokenLink> = []
+    let empty: Vec<str> = []
+    let unreadable: Vec<str> = found.unreadable.clone()
+    let all = found.pages.clone()
+    for r in all {
+        let name = "${r.project}/${r.page}"
+        let body = try {
+            read_page(root, r)?
+        } catch {
+            NoteError { .. } => {
+                unreadable.push(name)
+                continue
+            }
+            std.Malformed { .. } => {
+                unreadable.push(name)
+                continue
+            }
+            _ => ?
+        }
+        if body.trim().is_empty() {
+            empty.push(name.clone())
+        }
+        let targets = links_in(body)
+        for target in targets {
+            if resolve_link(all.clone(), r, target) is .None {
+                broken.push(BrokenLink { page: name.clone(), target: target.clone() })
+            }
+        }
+    }
+    DoctorReport { pages: all.len(), broken: move broken, empty: move empty, unreadable: move unreadable }
+}
+
+fn is_tag_char(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '/'
+}
+
+/// Extracts `#tag` tokens outside fenced/inline code blocks on one line.
+pub fn tags_in(text: str) -> Vec<str> {
+    let seen: Vec<str> = []
+    for line in prose_lines(text) {
+        let t = line.text
+        let i: u64 = 0
+        while i < t.len() {
+            let b = t.byte(i)
+            if b == '#' && (i == 0 || t.byte(i - 1) == ' ' || t.byte(i - 1) == '\t') {
+                let start = i + 1
+                let end = start
+                while end < t.len() && is_tag_char(t.byte(end)) {
+                    end += 1
+                }
+                if end > start {
+                    let tag = t[start..end].lower()
+                    // Ignore pure numeric `#123` or Markdown heading markers already excluded
+                    let has_alpha = false
+                    for k in 0..tag.len() {
+                        let ch = tag.byte(k)
+                        if ch >= 'a' && ch <= 'z' {
+                            has_alpha = true
+                        }
+                    }
+                    if has_alpha && !seen.contains(tag) {
+                        seen.push(move tag)
+                    }
+                }
+                i = end
+                continue
+            }
+            i += 1
+        }
+    }
+    seen
+}
+
+@derive(std.Json)
+pub struct TagCount {
+    pub tag: str,
+    pub count: u64,
+}
+
+/// Collects tags across a project (or all projects), sorted alphabetically.
+pub fn all_tags(root: str, project: str) -> Vec<TagCount> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let names: Vec<str> = []
+    let counts: Vec<u64> = []
+    let found = listing(root, project)?
+    for r in found.pages {
+        let body = try {
+            read_page(root, r)?
+        } catch {
+            NoteError { .. } => continue
+            std.Malformed { .. } => continue
+            _ => ?
+        }
+        let tags = tags_in(body)
+        for tag in tags {
+            let idx: u64 = names.len()
+            for j in 0..names.len() {
+                if names[j] == tag {
+                    idx = j
+                    break
+                }
+            }
+            if idx == names.len() {
+                names.push(tag.clone())
+                counts.push(1)
+            } else {
+                counts[idx] += 1
+            }
+        }
+    }
+    let out: Vec<TagCount> = []
+    for i in 0..names.len() {
+        out.push(TagCount { tag: names[i].clone(), count: counts[i] })
+    }
+    out
+}
+
+/// Returns today's date formatted as `YYYY-MM-DD`.
+pub fn today_iso() -> str needs { std.sys.Clock } {
+    let s = "${std.sys.Clock.wall()}"
+    // Fall back gracefully if string formatting differs; extract YYYY-MM-DD prefix if present.
+    if s.len() >= 10 && s.byte(4) == '-' && s.byte(7) == '-' {
+        return s[0..10].clone()
+    }
+    "today"
+}

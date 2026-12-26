@@ -1,0 +1,524 @@
+namespace notes
+
+@cli.Command(name: "notes", about: "Read and write notes in project folders", version: "0.1.0")
+@derive(cli.Command)
+pub enum Cli {
+    /// All projects
+    Projects {
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// All pages
+    List {
+        @cli.Command(positional: true, help: "only this project")
+        project: str = "",
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// The whole manual on one screen, for people and agents
+    Guide {},
+    /// Headings of a page with line numbers
+    Outline {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+    },
+    /// Print a page or a part of it
+    Read {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+        @cli.Command(long: "section", help: "only the part under this heading")
+        section: str = "",
+        @cli.Command(long: "lines", help: "only these lines: N, N:M or N:")
+        lines: str = "",
+    },
+    /// Show a page in the running window
+    Open {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+    },
+    /// Earlier states of a page, newest first
+    History {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// Restore an earlier state
+    Restore {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(positional: true, help: "a state from history")
+        id: str,
+    },
+    /// Create a page
+    New {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(long: "text", allow_hyphen_values: true, help: "initial content")
+        text: str = "",
+    },
+    /// Append lines at the end
+    Append {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "new lines")
+        text: str,
+        @cli.Command(long: "section", help: "add at the end of this section")
+        section: str = "",
+    },
+    /// Change the one place where a text stands
+    Replace {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "text as it stands")
+        old: str,
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "what replaces it")
+        new: str,
+    },
+    /// Tick or untick a task
+    Done {
+        @cli.Command(positional: true, help: "project/page:line")
+        at: str,
+    },
+    /// Rename a page or a project; links follow
+    Move {
+        @cli.Command(positional: true, help: "project/page, or a project")
+        from: str,
+        @cli.Command(positional: true, help: "new project/page, or the new project name")
+        to: str,
+    },
+    /// Move a page to the trash
+    Delete {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+    },
+    /// Pages changed last, newest first
+    Recent {
+        @cli.Command(long: "project", help: "only this project")
+        project: str = "",
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+        @cli.Command(long: "limit", help: "at most so many pages, 0 for all")
+        limit: str = "10",
+    },
+    /// Deleted pages, newest first
+    Trash {
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// Bring a deleted page back
+    Untrash {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+    },
+    /// Search the text of all pages
+    Search {
+        @cli.Command(positional: true, allow_hyphen_values: true, help: "text to find")
+        query: str,
+        @cli.Command(long: "project", help: "only this project")
+        project: str = "",
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+        @cli.Command(long: "limit", help: "at most so many hits, 0 for all")
+        limit: str = "30",
+    },
+    /// Links and backlinks of a page
+    Links {
+        @cli.Command(positional: true, help: "project/page")
+        page: str,
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// Collect tasks
+    Tasks {
+        @cli.Command(long: "project", help: "only this project")
+        project: str = "",
+        @cli.Command(long: "all", help: "include done tasks")
+        all: bool,
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+        @cli.Command(long: "limit", help: "at most so many tasks, 0 for all")
+        limit: str = "50",
+    },
+    /// Check all pages for broken links, empty notes, and invalid UTF-8
+    Doctor {
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// List #tags across notes
+    Tags {
+        @cli.Command(long: "project", help: "only this project")
+        project: str = "",
+        @cli.Command(long: "json", help: "output as JSON")
+        json: bool,
+    },
+    /// Show or create today's daily note
+    Daily {
+        @cli.Command(long: "text", allow_hyphen_values: true, help: "append text to today's note")
+        text: str = "",
+    },
+}
+
+@derive(std.Json)
+struct PageText {
+    page: str,
+    text: str,
+}
+
+@derive(std.Json)
+struct LinkOut {
+    target: str,
+    page: str,
+}
+
+@derive(std.Json)
+struct LinkReport {
+    out: Vec<LinkOut>,
+    back: Vec<str>,
+}
+
+@derive(std.Json)
+struct State {
+    id: str,
+    time: str,
+}
+
+/// When the state with this id was kept, in UTC.
+fn time_of(id: str) -> str {
+    let ms = std.num.parse_i64(id) ?? 0
+    std.time.format_rfc3339(std.time.Timestamp { ns: ms / 1000 * 1_000_000_000 })
+}
+
+fn line_list(items: Vec<str>) -> str {
+    let out = ""
+    for item in items {
+        out.push(item)
+        out.push("\n")
+    }
+    out
+}
+
+fn warn_unreadable(names: Vec<str>) needs { std.sys.Stdio } {
+    for name in names {
+        std.sys.Stdio.eprintln("notes: skipped, cannot read: $name")
+    }
+}
+
+/// At most `limit` hits (0: all), long lines cut around `query`.
+fn found_output(found: Found, json: bool, limit: u64, query: str) -> str needs { std.sys.Stdio } {
+    warn_unreadable(found.unreadable)
+    let shown: Vec<Hit> = []
+    for h in found.hits {
+        if limit == 0 || shown.len() < limit {
+            shown.push(Hit { page: h.page.clone(), line: h.line, text: short(h.text, query) })
+        }
+    }
+    if json {
+        return "${std.json.encode(shown)}\n"
+    }
+    let out = line_list([ "${h.page}:${h.line}: ${h.text}" for h in shown ])
+    if shown.len() < found.hits.len() {
+        out.push("... ${found.hits.len() - shown.len()} more (--limit 0 shows all)\n")
+    }
+    out
+}
+
+/// One `page  time` line each, at most `limit` (0: all).
+fn dated_output(found: Vec<Dated>, json: bool, limit: u64) -> str {
+    let shown: Vec<Dated> = []
+    for d in found {
+        if limit == 0 || shown.len() < limit {
+            shown.push(Dated { page: d.page.clone(), time: d.time.clone() })
+        }
+    }
+    if json {
+        return "${std.json.encode(shown)}\n"
+    }
+    line_list([ "${d.page}  ${d.time}" for d in shown ])
+}
+
+/// The page's text; unreadable text is reported with its path.
+fn text_of(root: str, r: PageRef) -> str needs { std.sys.Fs } fails { std.sys.IoError, NoteError } {
+    let path = path_of(root, r)?
+    let body = try {
+        read_page(root, r)?
+    } catch {
+        std.Malformed { .. } => fail NoteError { message: "not valid UTF-8 ($path)" }
+        _ => ?
+    }
+    body
+}
+
+fn link_report(root: str, page: str) -> LinkReport needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, NoteError } {
+    let r = parse_ref(page)?
+    let body = text_of(root, r)?
+    let all = pages(root, "")?
+    let out: Vec<LinkOut> = []
+    for target in links_in(body) {
+        let name = if resolve_link(all, r, target) is .Some(p) { "${p.project}/${p.page}" } else { "" }
+        out.push(LinkOut { target: target.clone(), page: move name })
+    }
+    let back = backlinks(root, r)?
+    warn_unreadable(back.unreadable)
+    LinkReport { out: move out, back: back.pages.clone() }
+}
+
+/// Asks the window that listens on `<root>/.socket` to show a page.
+fn show_in_window(root: str, r: PageRef) needs { std.sys.Fs, std.sys.Unix, std.sys.Net } fails { NoteError } {
+    let answer = std.bytes.Bytes.with_capacity(8)
+    try {
+        let fd = std.sys.Unix.connect("$root/.socket")?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str("${r.project}/${r.page}\n"))?
+        std.sys.Net.recv(fd, mut answer)?
+    } catch {
+        std.sys.IoError { .. } => fail NoteError { message: "The window is not running (notes-window)" }
+    }
+    let said = answer.view_of()
+    if said.len() < 2 || said[0] != 'o' || said[1] != 'k' {
+        fail NoteError { message: "The window could not show the page: ${r.project}/${r.page}" }
+    }
+}
+
+/// Carries out one command and returns what belongs on stdout.
+pub fn run(root: str, cmd: Cli) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Unix, std.sys.Clock, std.sys.Net } fails { std.sys.IoError, NoteError } {
+    match cmd {
+        .Projects { json } => {
+            let names = projects(root)?
+            if json { "${std.json.encode(names)}\n" } else { line_list(names) }
+        }
+        .List { project, json } => {
+            require_project(root, project)?
+            let found = listing(root, project)?
+            warn_unreadable(found.unreadable)
+            let names = [ "${r.project}/${r.page}" for r in found.pages ]
+            if json { "${std.json.encode(names)}\n" } else { line_list(names) }
+        }
+        .Guide {} => guide()
+        .Outline { page } => {
+            let r = parse_ref(page)?
+            outline(page, text_of(root, r)?)
+        }
+        .Read { page, json, section, lines } => {
+            let text = part_of(text_of(root, parse_ref(page)?)?, section, lines)?
+            if json { "${std.json.encode(PageText { page: page.clone(), text: move text })}\n" } else { text }
+        }
+        .Open { page } => {
+            let r = parse_ref(page)?
+            require_page(root, r)?
+            show_in_window(root, r)?
+            "Opened: $page\n"
+        }
+        .History { page, json } => {
+            let r = parse_ref(page)?
+            let ids = states(root, r)?
+            // Nothing kept and no page: say so, it is not an empty history.
+            if ids.is_empty() {
+                require_page(root, r)?
+            }
+            let found = [ State { id: id.clone(), time: time_of(id) } for id in ids ]
+            if json {
+                return "${std.json.encode(found)}\n"
+            }
+            line_list([ "${s.id}  ${s.time}" for s in found ])
+        }
+        .Restore { page, id } => {
+            restore(root, parse_ref(page)?, id)?
+            "Restored: $page ($id)\n"
+        }
+        .New { page, text } => {
+            let r = parse_ref(page)?
+            require_linkable(r)?
+            new_page(root, r, text)?
+            "Created: $page\n"
+        }
+        .Append { page, text, section } => {
+            let r = parse_ref(page)?
+            if !section.is_empty() {
+                append_under(root, r, section, text)?
+                return "Appended: $page\n"
+            }
+            try {
+                append_page(root, r, text)?
+            } catch {
+                std.Malformed { .. } => fail NoteError { message: "not valid UTF-8 (${path_of(root, r)?})" }
+                _ => ?
+            }
+            "Appended: $page\n"
+        }
+        .Replace { page, old, new } => {
+            replace_in(root, parse_ref(page)?, old, new)?
+            "Replaced: $page\n"
+        }
+        .Done { at } => {
+            let (r, line) = line_ref(at)?
+            if toggle_task(root, r, line)? { "Done: $at\n" } else { "Open: $at\n" }
+        }
+        .Move { from, to } => {
+            if from.contains("/") != to.contains("/") {
+                fail NoteError { message: "Move takes two pages or two projects" }
+            }
+            if from.contains("/") {
+                let count = move_page(root, parse_ref(from)?, parse_ref(to)?)?
+                "Moved: $from -> $to (links updated in $count pages)\n"
+            } else {
+                let count = rename_project(root, from, to)?
+                "Renamed: $from -> $to (links updated in $count pages)\n"
+            }
+        }
+        .Delete { page } => {
+            let kept = delete_page(root, parse_ref(page)?)?
+            "Deleted: $page (kept as $kept)\n"
+        }
+        .Recent { project, json, limit } => {
+            require_project(root, project)?
+            dated_output(recent_pages(root, project)?, json, limit_of(limit)?)
+        }
+        .Trash { json } => dated_output(trashed(root)?, json, 0)
+        .Untrash { page } => {
+            untrash(root, parse_ref(page)?)?
+            "Restored: $page\n"
+        }
+        .Search { query, project, json, limit } => {
+            require_project(root, project)?
+            if query.trim().is_empty() {
+                fail NoteError { message: "search needs some text" }
+            }
+            found_output(search(root, project, query)?, json, limit_of(limit)?, query)
+        }
+        .Links { page, json } => {
+            let report = link_report(root, page)?
+            if json {
+                return "${std.json.encode(report)}\n"
+            }
+            let lines: Vec<str> = []
+            for link in report.out {
+                let missing = if link.page.is_empty() { " (missing)" } else { "" }
+                lines.push("-> ${link.target}$missing")
+            }
+            for from in report.back {
+                lines.push("<- $from")
+            }
+            line_list(lines)
+        }
+        .Tasks { project, all, json, limit } => {
+            require_project(root, project)?
+            found_output(all_tasks(root, project, all)?, json, limit_of(limit)?, "")
+        }
+        .Doctor { json } => {
+            let report = doctor(root)?
+            if json {
+                return "${std.json.encode(report)}\n"
+            }
+            let lines: Vec<str> = ["Pages: ${report.pages}"]
+            for b in report.broken {
+                lines.push("broken: ${b.page} -> [[${b.target}]]")
+            }
+            for e in report.empty {
+                lines.push("empty: $e")
+            }
+            for u in report.unreadable {
+                lines.push("unreadable: $u")
+            }
+            if report.broken.is_empty() && report.empty.is_empty() && report.unreadable.is_empty() {
+                lines.push("OK")
+            }
+            line_list(lines)
+        }
+        .Tags { project, json } => {
+            require_project(root, project)?
+            let found = all_tags(root, project)?
+            if json {
+                return "${std.json.encode(found)}\n"
+            }
+            line_list([ "#${t.tag} (${t.count})" for t in found ])
+        }
+        .Daily { text } => {
+            let day = today_iso()
+            let r = PageRef { project: "daily", page: day.clone() }
+            if !std.sys.Fs.exists(path_of(root, r)?)? {
+                new_page(root, r, "# $day\n\n")?
+            }
+            if !text.is_empty() {
+                try {
+                    append_page(root, r, text)?
+                } catch {
+                    std.Malformed { .. } => fail NoteError { message: "not valid UTF-8 (${path_of(root, r)?})" }
+                    _ => ?
+                }
+            }
+            "daily/$day\n"
+        }
+    }
+}
+
+/// `$$NOTES_DIR`, else `$$HOME/Documents/Notes`.
+fn notes_root() -> str needs { std.sys.Env } fails { NoteError } {
+    if std.sys.Env.var("NOTES_DIR") is .Some(dir) {
+        if !dir.is_empty() {
+            return dir
+        }
+    }
+    let .Some(home) = std.sys.Env.var("HOME") else {
+        fail NoteError { message: "neither NOTES_DIR nor HOME is set" }
+    }
+    "$home/Documents/Notes"
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Unix, std.sys.Clock, std.sys.Net } {
+    let argv = guard_text(std.os.args())
+    let spec = cli.root("notes", "Read and write notes in project folders")
+    Cli.spec(mut spec, cli.ROOT_CMD)
+    let cmd = try {
+        let m = cli.matches(move spec, argv)?
+        Cli.decode(m, cli.ROOT_CMD)?
+    } catch {
+        err => return cli.report(move err),
+    }
+    try {
+        let out = run(notes_root()?, cmd)?
+        std.sys.Stdio.write_out(out)?
+        0u8
+    } catch {
+        NoteError { message } => {
+            std.sys.Stdio.eprintln("notes: $message")
+            1u8
+        }
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("notes: file error $kind ($path)")
+            1u8
+        }
+    }
+}
+
+/// Puts `--` before Markdown text such as `---` or `-->` so it is not read as
+/// an option. The text of `append` is always taken as written.
+fn guard_text(argv: Vec<str>) -> Vec<str> {
+    if argv.len() == 3 && argv[0] == "append" && argv[2] != "--" && !argv[2].starts_with("--section") {
+        return [argv[0].clone(), argv[1].clone(), "--", argv[2].clone()]
+    }
+    if argv.len() == 4 && argv[0] == "replace" && argv[2] != "--" {
+        return [argv[0].clone(), argv[1].clone(), "--", argv[2].clone(), argv[3].clone()]
+    }
+    if argv.len() == 5 && argv[0] == "append" && argv[3] == "--section" {
+        return [argv[0].clone(), argv[3].clone(), argv[4].clone(), argv[1].clone(), "--", argv[2].clone()]
+    }
+    if argv.len() == 4 && argv[0] == "append" && argv[3].starts_with("--section=") {
+        return [argv[0].clone(), argv[3].clone(), argv[1].clone(), "--", argv[2].clone()]
+    }
+    if argv.len() >= 2 && argv[0] == "search" && argv[1].starts_with("--") {
+        let known = argv[1] == "--" || argv[1] == "--help" || argv[1] == "--json" || argv[1].starts_with("--project") || argv[1].starts_with("--limit")
+        if !known {
+            let out: Vec<str> = [argv[0].clone()]
+            for i in 2..argv.len() {
+                out.push(argv[i].clone())
+            }
+            out.push("--")
+            out.push(argv[1].clone())
+            return out
+        }
+    }
+    argv.clone()
+}

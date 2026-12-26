@@ -1,0 +1,5 @@
+gui/build/
+notes-bin
+app/.blood/
+app/.bctx/
+*.o

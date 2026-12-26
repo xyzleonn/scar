@@ -1,0 +1,152 @@
+namespace notes
+
+fn parsed(argv: Vec<str>) -> Cli fails { cli.Usage } {
+    let spec = cli.root("notes", "test")
+    Cli.spec(mut spec, cli.ROOT_CMD)
+    let m = cli.matches(move spec, argv)?
+    Cli.decode(m, cli.ROOT_CMD)?
+}
+
+test "text starting with a dash is text" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", parsed(["new", "p/a", "--text", "- [ ] erste"]))?
+        run("/n", parsed(["append", "p/a", "- [ ] zweite"]))?
+        assert run("/n", parsed(["tasks"]))? == "p/a:1: [ ] erste\np/a:2: [ ] zweite\n"
+    }
+}
+
+test "new then read, list and search" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "hallo welt", })?
+        assert run("/n", Cli.Read { page: "p/a", json: false })? == "hallo welt"
+        assert run("/n", Cli.Read { page: "p/a", json: true })?.trim() == r#"{"page":"p/a","text":"hallo welt"}"#
+        assert run("/n", Cli.List { project: "", json: true })?.trim() == r#"["p/a"]"#
+        assert run("/n", Cli.Projects { json: false })? == "p\n"
+        assert run("/n", Cli.Search { query: "welt", project: "", json: false })? == "p/a:1: hallo welt\n"
+    }
+}
+
+test "links mark a missing target" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "[[b]] [[fehlt]]" })?
+        run("/n", Cli.New { page: "p/b", text: "[[a]]" })?
+        assert run("/n", Cli.Links { page: "p/a", json: false })? == "-> b\n-> fehlt (missing)\n<- p/b\n"
+        let json = run("/n", Cli.Links { page: "p/a", json: true })?
+        assert json.trim() == r#"{"out":[{"target":"b","page":"p/b"},{"target":"fehlt","page":""}],"back":["p/b"]}"#
+    }
+}
+
+test "read reports invalid text with its path" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "" })?
+        let bad: Vec<u8> = [0xff, 0xfe]
+        std.sys.Fs.write("/n/p/a.md", bad)?
+        let message = try {
+            run("/n", Cli.Read { page: "p/a", json: false })?
+        } catch {
+            NoteError { message } => message
+            std.sys.IoError { .. } => "io"
+        }
+        assert message == "not valid UTF-8 (/n/p/a.md)"
+    }
+}
+
+test "text starting with two dashes is text" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", parsed(["new", "p/a"]))?
+        for text in ["---", "--- ende", "-->", "--help", "-h"] {
+            run("/n", parsed(guard_text(["append", "p/a", text.clone()])))?
+        }
+        assert run("/n", parsed(["read", "p/a"]))? == "---\n--- ende\n-->\n--help\n-h\n"
+        assert run("/n", parsed(guard_text(["search", "-->"])))? == "p/a:3: -->\n"
+    }
+}
+
+test "an unknown project is an error" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", parsed(["new", "p/a"]))?
+        for cmd in [parsed(["list", "nix"])?, parsed(["search", "x", "--project", "nix"])?, parsed(["tasks", "--project", "nix"])?] {
+            let message = try {
+                run("/n", cmd)?
+            } catch {
+                NoteError { message } => message
+                std.sys.IoError { .. } => "io"
+            }
+            assert message == "No such project: nix"
+        }
+    }
+}
+
+test "link forms name the same page" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "[[b|Titel]] [[b#Kapitel]] [[b.md]] ``x [[code]] y`` [[c]]" })?
+        run("/n", Cli.New { page: "p/b", text: "" })?
+        assert run("/n", parsed(["links", "p/a"]))? == "-> b\n-> c (missing)\n"
+    }
+}
+
+test "a byte order mark does not hide the first task" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "" })?
+        let bytes: Vec<u8> = [0xef, 0xbb, 0xbf, '-', ' ', '[', ' ', ']', ' ', 'x']
+        std.sys.Fs.write("/n/p/a.md", bytes)?
+        assert run("/n", parsed(["tasks"]))? == "p/a:1: [ ] x\n"
+    }
+}
+
+test "append keeps CRLF and adds nothing for nothing" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "eins\r\n" })?
+        run("/n", Cli.Append { page: "p/a", text: "zwei\ndrei" })?
+        run("/n", Cli.Append { page: "p/a", text: "" })?
+        assert run("/n", parsed(["read", "p/a"]))? == "eins\r\nzwei\r\ndrei\r\n"
+    }
+}
+
+test "open needs a page and a running window" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/nirgends", parsed(["new", "p/a"]))?
+        for pair in [(parsed(["open", "p/fehlt"])?, "No such page: p/fehlt"), (parsed(["open", "p/a"])?, "The window is not running (notes-window)")] {
+            let message = try {
+                run("/nirgends", pair.0)?
+            } catch {
+                NoteError { message } => message
+                std.sys.IoError { .. } => "io"
+            }
+            assert message == pair.1
+        }
+    }
+}
+
+test "earlier states can be listed and brought back" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", parsed(["new", "p/a", "--text", "eins"]))?
+        assert run("/n", parsed(["history", "p/a"]))? == ""
+        run("/n", parsed(["append", "p/a", "zwei"]))?
+        run("/n", parsed(["append", "p/a", "drei"]))?
+        let ids = states("/n", parse_ref("p/a")?)?
+        assert ids.len() == 2
+        assert ids[0] > ids[1]
+        run("/n", Cli.Restore { page: "p/a", id: ids[1].clone() })?
+        assert run("/n", parsed(["read", "p/a"]))? == "eins"
+        // What was there before the restore is itself kept.
+        assert states("/n", parse_ref("p/a")?)?.len() == 3
+        run("/n", Cli.Restore { page: "p/a", id: states("/n", parse_ref("p/a")?)?[0].clone() })?
+        assert run("/n", parsed(["read", "p/a"]))? == "eins\nzwei\ndrei\n"
+    }
+}
+
+test "restore refuses what is not a state" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", parsed(["new", "p/a", "--text", "eins"]))?
+        for id in ["5", "../../a", ""] {
+            let message = try {
+                run("/n", Cli.Restore { page: "p/a", id: id.clone() })?
+            } catch {
+                NoteError { message } => message
+                std.sys.IoError { .. } => "io"
+            }
+            assert message == "No such state: $id"
+        }
+    }
+}

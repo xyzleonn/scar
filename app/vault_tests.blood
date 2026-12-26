@@ -1,0 +1,116 @@
+namespace notes
+
+test "refs reject escapes" {
+    for bad in ["", "a", "../x", "/etc/passwd", "p/.history", "p/a/b", "p/", ".p/a", "p\\a/b", "p/.md"] {
+        let r = try parse_ref(bad)
+        assert r.is_err()
+    }
+    assert parse_ref("p/a.md")?.page == "a"
+    assert parse_ref("p/a")?.project == "p"
+}
+
+test "missing root lists nothing" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        assert projects("/n")?.len() == 0
+        assert pages("/n", "")?.len() == 0
+    }
+}
+
+test "new creates and never overwrites" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let r = PageRef { project: "p", page: "a" }
+        new_page("/n", r, "eins")?
+        let again: Option<()> = try new_page("/n", r, "zwei")
+        assert again.is_none()
+        assert read_page("/n", r)? == "eins"
+    }
+}
+
+test "append keeps lines apart" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let r = PageRef { project: "p", page: "a" }
+        new_page("/n", r, "eins")?
+        append_page("/n", r, "zwei")?
+        assert read_page("/n", r)? == "eins\nzwei\n"
+        let missing: Option<()> = try append_page("/n", PageRef { project: "p", page: "fehlt" }, "x")
+        assert missing.is_none()
+    }
+}
+
+test "lists only markdown pages" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/n/p")?
+        std.sys.Fs.make_dir_all("/n/.history")?
+        std.sys.write_text("/n/lose.txt", "x")?
+        std.sys.write_text("/n/p/a.md", "x")?
+        std.sys.write_text("/n/p/b.txt", "x")?
+        std.sys.write_text("/n/p/.c.md", "x")?
+        std.sys.write_text("/n/.history/x.md", "x")?
+        let pr = projects("/n")?
+        // A .txt straight in the folder is one of the shell's notes, not one deeper down.
+        assert pr.len() == 2
+        assert pr[0] == "p" && pr[1] == "shell"
+        let all = pages("/n", "")?
+        assert all.len() == 2 && all[1].page == "lose"
+        assert all[0].project == "p"
+        assert all[0].page == "a"
+    }
+}
+
+test "symlinks are ignored" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/n/p")?
+        std.sys.Fs.make_dir_all("/out")?
+        std.sys.write_text("/out/geheim.md", "geheim")?
+        std.sys.Fs.symlink("/out/geheim.md", "/n/p/link.md")?
+        std.sys.Fs.symlink("/out", "/n/ordner")?
+        assert pages("/n", "")?.len() == 0
+        assert projects("/n")?.len() == 1
+        assert pages("/n", "ordner")?.len() == 0
+        for r in [PageRef { project: "p", page: "link" }, PageRef { project: "ordner", page: "geheim" }] {
+            let read: Option<str> = try read_page("/n", r)
+            assert read.is_none()
+            let app: Option<()> = try append_page("/n", r, "x")
+            assert app.is_none()
+        }
+        let made: Option<()> = try new_page("/n", PageRef { project: "ordner", page: "neu" }, "x")
+        assert made.is_none()
+        assert std.sys.Fs.read_text("/out/geheim.md")? == "geheim"
+    }
+}
+
+test "append writes into the same file" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.Clock.Fixed } {
+        let dir = std.r#test.TempDir.with_prefix("notes-append")?
+        defer dir.close_quiet()
+        let root = dir.path()
+        let r = PageRef { project: "p", page: "a" }
+        new_page(root, r, "eins")?
+        let before = std.sys.Fs.stat(path_of(root, r))?.inode
+        append_page(root, r, "zwei")?
+        let after = std.sys.Fs.stat(path_of(root, r))?.inode
+        let body = read_page(root, r)?
+        assert before == after
+        assert body == "eins\nzwei\n"
+    }
+}
+
+test "names with line breaks are refused" {
+    for bad in ["p/a\nb", "p\n/a", "p/a\tb"] {
+        let r = try parse_ref(bad)
+        assert r.is_err()
+    }
+}
+
+test "the history keeps the newest 50 states" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        let r = PageRef { project: "p", page: "a" }
+        new_page("/n", r, "start")?
+        for i in 0..60 {
+            append_page("/n", r, "zeile $i")?
+        }
+        let kept = states("/n", r)?
+        assert kept.len() == 50
+        assert kept[0] > kept[49]
+    }
+}
