@@ -159,6 +159,15 @@ test "count skips markers and marks" {
     }
 }
 
+test "count treats bare checkboxes as zero words" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/empty", text: "- [ ]\n- [x]\n* [X]\n   - [ ]   " })?
+        assert run("/n", parsed(["count", "p/empty"]))? == "0 words\n"
+        run("/n", Cli.New { page: "p/mixed", text: "- [ ]\n- [x] task\n* [X]\nplain word" })?
+        assert run("/n", parsed(["count", "p/mixed"]))? == "3 words\n"
+    }
+}
+
 test "count reports a missing page" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
         run("/n", Cli.New { page: "p/a", text: "eins" })?

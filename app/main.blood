@@ -265,7 +265,10 @@ fn words_in(text: str) -> u64 {
         let t = line.trim()
         // `- [ ]`, `- [x]` and `* [ ]` task markers.
         let body = if (t.starts_with("- [") || t.starts_with("* [")) && t.len() >= 5 && t.byte(4) == ']' {
-            if t.len() == 5 || t.byte(5) == ' ' {
+            if t.len() <= 5 {
+                // A bare checkbox line: no words to count.
+                ""
+            } else if t.byte(5) == ' ' {
                 t[6..t.len()].trim()
             } else {
                 t
