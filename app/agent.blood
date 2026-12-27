@@ -666,7 +666,7 @@ Read little: outline first, then only the section you need.
   scar outline p/a                      headings with line numbers
   scar read p/a [--section H | --lines N:M]
   scar search TEXT [--project p] [--limit N]
-  scar tasks [--project p] [--all]      open tasks as page:line
+  scar tasks [--project p] [--all|--done] open tasks (or only done ones) as page:line
   scar links p/a                        links out (->) and in (<-)
   scar new p/a [--text T]
   scar append p/a TEXT [--section H]

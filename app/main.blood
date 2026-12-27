@@ -142,6 +142,8 @@ pub enum Cli {
         project: str = "",
         @cli.Command(long: "all", help: "include done tasks")
         all: bool,
+        @cli.Command(long: "done", help: "only done tasks")
+        done: bool,
         @cli.Command(long: "json", help: "output as JSON")
         json: bool,
         @cli.Command(long: "limit", help: "at most so many tasks, 0 for all")
@@ -502,9 +504,9 @@ pub fn run(root: str, cmd: Cli) -> str needs { std.sys.Fs, std.sys.Stdio, std.sy
             }
             line_list(lines)
         }
-        .Tasks { project, all, json, limit } => {
+        .Tasks { project, all, done, json, limit } => {
             require_project(root, project)?
-            found_output(all_tasks(root, project, all)?, json, limit_of(limit)?, "")
+            found_output(all_tasks(root, project, all, done)?, json, limit_of(limit)?, "")
         }
         .Doctor { json } => {
             let report = doctor(root)?

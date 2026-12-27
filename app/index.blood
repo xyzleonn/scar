@@ -232,7 +232,8 @@ pub fn search(root: str, project: str, query: str) -> Found needs { std.sys.Fs }
     found
 }
 
-pub fn all_tasks(root: str, project: str, include_done: bool) -> Found needs { std.sys.Fs } fails { std.sys.IoError } {
+/// `include_done`: open and done tasks; `only_done`: only done ones (it wins over `include_done`).
+pub fn all_tasks(root: str, project: str, include_done: bool, only_done: bool) -> Found needs { std.sys.Fs } fails { std.sys.IoError } {
     let list = listing(root, project)?
     let found = Found { hits: [], unreadable: list.unreadable.clone() }
     for r in list.pages {
@@ -241,7 +242,12 @@ pub fn all_tasks(root: str, project: str, include_done: bool) -> Found needs { s
             continue
         }
         for t in tasks_in(body) {
-            if include_done || !t.done {
+            if only_done {
+                if t.done {
+                    let mark = "x"
+                    found.hits.push(Hit { page: name_of(r), line: t.line, text: "[$mark] ${t.text}" })
+                }
+            } else if include_done || !t.done {
                 let mark = if t.done { "x" } else { " " }
                 found.hits.push(Hit { page: name_of(r), line: t.line, text: "[$mark] ${t.text}" })
             }

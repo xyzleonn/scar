@@ -218,7 +218,7 @@ priv fn handle(mut d: Desk, request: Request) needs { Screen, std.sys.Fs, std.sy
             show(Reply { kind: "hits", hits: found.hits.slice(0, std.num.min(found.hits.len(), 200)), text: request.text.clone() })
         }
         "tasks" => {
-            let found = all_tasks(d.root, "", false)?
+            let found = all_tasks(d.root, "", false, false)?
             show(Reply { kind: "hits", hits: found.hits.clone(), text: request.text.clone() })
         }
         "toggle" => {

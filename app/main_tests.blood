@@ -7,6 +7,17 @@ fn parsed(argv: Vec<str>) -> Cli fails { cli.Usage } {
     Cli.decode(m, cli.ROOT_CMD)?
 }
 
+test "tasks --done lists only checked tasks" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
+        run("/n", Cli.New { page: "p/a", text: "- [ ] offen\n- [x] fertig\n- [X] auch fertig" })?
+        run("/n", Cli.New { page: "q/b", text: "- [x] woanders" })?
+        assert run("/n", parsed(["tasks", "--done"]))? == "p/a:2: [x] fertig\np/a:3: [x] auch fertig\nq/b:1: [x] woanders\n"
+        assert run("/n", parsed(["tasks", "--done", "--all"]))? == "p/a:2: [x] fertig\np/a:3: [x] auch fertig\nq/b:1: [x] woanders\n"
+        assert run("/n", parsed(["tasks", "--done", "--project", "q"]))? == "q/b:1: [x] woanders\n"
+        assert run("/n", parsed(["tasks", "--done", "--limit", "1"]))? == "p/a:2: [x] fertig\n... 2 more (--limit 0 shows all)\n"
+    }
+}
+
 test "text starting with a dash is text" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Unix.Live, std.sys.Clock.Fixed, std.sys.Net.Live } {
         run("/n", parsed(["new", "p/a", "--text", "- [ ] erste"]))?

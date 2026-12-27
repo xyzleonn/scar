@@ -53,19 +53,22 @@ test "search names unreadable pages and keeps the rest" {
         assert found.hits.len() == 1
         assert found.unreadable.len() == 1
         assert found.unreadable[0] == "p/b"
-        assert all_tasks("/n", "", true)?.unreadable.len() == 1
+        assert all_tasks("/n", "", true, false)?.unreadable.len() == 1
     }
 }
 
 test "open tasks leave out done ones" {
     provide { std.sys.MemFs } {
         new_page("/n", ref_of("p", "a"), "- [ ] offen\n- [x] fertig")?
-        let open = all_tasks("/n", "", false)?
+        let open = all_tasks("/n", "", false, false)?
         assert open.hits.len() == 1
         assert open.hits[0].text == "[ ] offen"
-        let every = all_tasks("/n", "", true)?
+        let every = all_tasks("/n", "", true, false)?
         assert every.hits.len() == 2
         assert every.hits[1].text == "[x] fertig"
+        let checked = all_tasks("/n", "", false, true)?
+        assert checked.hits.len() == 1
+        assert checked.hits[0].text == "[x] fertig"
     }
 }
 
