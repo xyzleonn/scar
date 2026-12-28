@@ -1,22 +1,23 @@
 #include "window.h"
 
-// Minimal floating quick-capture input (--capture) styled in Blood print aesthetic.
+// Minimal floating quick-capture input (--capture) styled to match hyprland-rice-blood and Vell.
 static int runCapture(QApplication &app, const QString &root) {
     QWidget box;
     box.setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     box.setStyleSheet(
-        "QWidget { background: #0a0a0a; border: 2px solid #dc1f3a; color: #f2f2f2; }"
-        "QLabel { border: none; color: #dc1f3a; font-weight: bold; letter-spacing: 1px; }"
-        "QLineEdit { background: #131211; color: #f2f2f2; border: 1px solid #262626; padding: 10px; font-size: 13pt; }");
+        "QWidget { background: #111111; border: 2px solid #242424; border-radius: 10px; color: #f5f5f5; }"
+        "QLabel { border: none; color: #a8a8a8; font-size: 9pt; font-weight: 600; letter-spacing: 0.5px; }"
+        "QLineEdit { background: #000000; color: #f5f5f5; border: 1px solid #242424; border-radius: 8px; padding: 10px 12px; font-size: 12pt; }"
+        "QLineEdit:focus { border-color: #f5f5f5; }");
     QFont font;
-    font.setFamilies({"JetBrainsMono Nerd Font", "FiraCode Nerd Font", "Hack Nerd Font", "CaskaydiaCove Nerd Font", "MesloLGS Nerd Font", "OpenMono", "monospace"});
+    font.setFamilies({"Inter", "Segoe UI", "Adwaita Sans", "sans-serif"});
     box.setFont(font);
     box.setFixedWidth(560);
 
     auto *lay = new QVBoxLayout(&box);
-    lay->setContentsMargins(16, 12, 16, 16);
-    lay->setSpacing(8);
-    auto *head = new QLabel("▸ QUICK CAPTURE  //  INBOX");
+    lay->setContentsMargins(16, 14, 16, 16);
+    lay->setSpacing(10);
+    auto *head = new QLabel("QUICK CAPTURE · INBOX");
     auto *input = new QLineEdit;
     input->setPlaceholderText(lang::t("Capture a note or task — Enter saves, Esc closes", "Notiz oder Aufgabe — Enter speichert, Esc schließt"));
     lay->addWidget(head);

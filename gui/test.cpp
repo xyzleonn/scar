@@ -985,7 +985,7 @@ static void featureTests() {
         CHECK(w.reader->toHtml().contains("notes:beta"));
         for (QTextBlock b = w.reader->document()->begin(); b.isValid(); b = b.next())
             for (auto it = b.begin(); !it.atEnd(); ++it)
-                if (it.fragment().charFormat().isAnchor()) CHECK(it.fragment().charFormat().foreground().color() == QColor("#dc1f3a"));
+                if (it.fragment().charFormat().isAnchor()) CHECK(it.fragment().charFormat().foreground().color() == QColor("#f5f5f5"));
         w.follow(QUrl("notes:beta"));
         CHECK(w.current() == std::optional<store::Ref>({"p", "beta"}));
         CHECK(w.reader->toPlainText().contains("end"));

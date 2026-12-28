@@ -7,18 +7,18 @@ namespace brand {
 
 // Grains of `cell` pixels, with the hairline mesh that keeps them reading as dots.
 inline QImage grains(const char *const *rows, int side, int cell, bool mesh) {
-    static const QRgb red[] = {qRgb(0x43, 0x0f, 0x18), qRgb(0x7a, 0x18, 0x26), qRgb(0xb1, 0x22, 0x35), qRgb(0xff, 0x96, 0xa0)};
+    static const QRgb mono[] = {qRgb(0x3a, 0x3a, 0x3a), qRgb(0x6e, 0x6e, 0x6e), qRgb(0xa8, 0xa8, 0xa8), qRgb(0xf5, 0xf5, 0xf5)};
     QImage image(side * cell, side * cell, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     QPainter p(&image);
     for (int y = 0; y < side; ++y)
         for (int x = 0; x < side; ++x)
-            if (const int level = rows[y][x] - '0'; level > 0) p.fillRect(x * cell, y * cell, cell, cell, QColor(red[level - 1]));
+            if (const int level = rows[y][x] - '0'; level > 0) p.fillRect(x * cell, y * cell, cell, cell, QColor(mono[level - 1]));
     if (mesh) {
         p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
         for (int at = cell - 1; at < side * cell; at += cell) {
-            p.fillRect(at, 0, 1, side * cell, QColor(10, 10, 10, 72));
-            p.fillRect(0, at, side * cell, 1, QColor(10, 10, 10, 72));
+            p.fillRect(at, 0, 1, side * cell, QColor(0, 0, 0, 72));
+            p.fillRect(0, at, side * cell, 1, QColor(0, 0, 0, 72));
         }
     }
     return image;
@@ -90,7 +90,7 @@ struct Header : QWidget {
         p.translate(12 + size + 10, (height() - box.height() * scale) / 2);
         p.scale(scale, scale);
         p.translate(-box.topLeft());
-        p.fillPath(name, QColor("#f2f0eb"));
+        p.fillPath(name, QColor("#f5f5f5"));
     }
 };
 

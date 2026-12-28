@@ -78,12 +78,22 @@ struct Window : QMainWindow {
         auto *addProject = new QPushButton;
         add->setObjectName("addPage");
         addProject->setObjectName("addProject");
-        sideLayout->addWidget(new brand::Header);
-        sideLayout->addWidget(tree);
-        sideLayout->addWidget(add);
-        sideLayout->addWidget(addProject);
+        add->setCursor(Qt::PointingHandCursor);
+        addProject->setCursor(Qt::PointingHandCursor);
+        sideLayout->addWidget(tree, 1);
+        auto *sideFoot = new QWidget;
+        sideFoot->setObjectName("sideFoot");
+        sideFoot->setAttribute(Qt::WA_StyledBackground);
+        auto *footLayout = new QVBoxLayout(sideFoot);
+        footLayout->setContentsMargins(8, 8, 8, 8);
+        footLayout->setSpacing(2);
+        footLayout->addWidget(add);
+        footLayout->addWidget(addProject);
+        sideLayout->addWidget(sideFoot);
         tree->setHeaderHidden(true);
         tree->setFrameShape(QFrame::NoFrame);
+        tree->setIndentation(14);
+        tree->setUniformRowHeights(false);
         tree->setDragDropMode(QAbstractItemView::InternalMove);
         tree->moved = [this](const QString &project, const QString &page, const QString &to) { dropPage({project, page}, to); };
 
@@ -106,17 +116,24 @@ struct Window : QMainWindow {
         back->setTextFormat(Qt::RichText);
         back->setWordWrap(true);
         back->hide();
-        mainLayout->addWidget(search);
+        auto *searchRow = new QWidget;
+        auto *searchLayout = new QHBoxLayout(searchRow);
+        searchLayout->setContentsMargins(12, 12, 12, 4);
+        searchLayout->addWidget(search);
+        mainLayout->addWidget(searchRow);
         mainLayout->addWidget(results);
         mainLayout->addWidget(bar);
         auto *tools = new QWidget;
+        tools->setObjectName("tools");
+        tools->setAttribute(Qt::WA_StyledBackground);
         auto *toolLayout = new QHBoxLayout(tools);
-        toolLayout->setContentsMargins(8, 2, 8, 2);
-        toolLayout->setSpacing(4);
+        toolLayout->setContentsMargins(12, 4, 12, 10);
+        toolLayout->setSpacing(6);
         for (const QString &name : blocks::names()) {
             auto *button = new QPushButton;
             texts.push_back([button, name] { button->setText(blocks::label(name)); });
             button->setObjectName("tool");
+            button->setCursor(Qt::PointingHandCursor);
             button->setFocusPolicy(Qt::NoFocus);
             button->setEnabled(false);  // until a page is open
             inserting << button;
@@ -126,6 +143,7 @@ struct Window : QMainWindow {
         toolLayout->addStretch(1);
         auto *more = new QPushButton("\u22ef");
         more->setObjectName("tool");
+        more->setCursor(Qt::PointingHandCursor);
         more->setFocusPolicy(Qt::NoFocus);
         toolLayout->addWidget(more);
         auto *menu = new QMenu(this);
@@ -232,64 +250,86 @@ struct Window : QMainWindow {
         statusBar();
         resize(1000, 680);
 
+        QFont uiFont;
+        uiFont.setFamilies({"Inter", "Segoe UI", "Adwaita Sans", "sans-serif"});
+        uiFont.setPointSize(11);
+        setFont(uiFont);
         QFont font;
         font.setFamilies({"JetBrainsMono Nerd Font", "FiraCode Nerd Font", "Hack Nerd Font", "CaskaydiaCove Nerd Font", "MesloLGS Nerd Font", "OpenMono", "monospace"});
         font.setStyleHint(QFont::Monospace);
         font.setPointSize(12);
-        setFont(font);
         editor->setFont(font);
+        reader->setFont(uiFont);
         setStyleSheet(
-            "QMainWindow, QTextEdit, QTextBrowser, QTreeWidget, QStatusBar, QDialog { background: #0a0a0a; color: #f2f2f2; }"
-            "#pages { border-top: 2px solid #b12235; }"
-            "QLabel { color: #f2f2f2; }"
-            "QTextEdit, QLineEdit { selection-background-color: #dc1f3a; selection-color: #ffffff; }"
-            "QLineEdit { background: #131211; color: #f2f2f2; border: 1px solid #262626; padding: 6px; }"
-            "QTreeWidget { color: #a2a2a2; padding: 8px; }"
-            "QTreeWidget::item { padding: 3px; }"
-            "QTreeWidget::item:selected { background: #131211; color: #dc1f3a; }"
-            "QPushButton { background: #131211; color: #f2f2f2; border: 1px solid #262626; padding: 8px 12px; }"
-            "QPushButton:hover { border-color: #dc1f3a; }"
-            "#bar { background: #131211; border-bottom: 2px solid #dc1f3a; }"
-            "QStatusBar { color: #686868; border-top: 1px solid #262626; }"
-            "QSplitter::handle { background: #141414; }"
-            "QSplitter::handle:hover { background: #dc1f3a; }"
-            "QListWidget { background: #131211; color: #a2a2a2; border-bottom: 1px solid #262626; }"
-            "QListWidget::item { padding: 4px 8px; }"
-            "QListWidget::item:selected { background: #0a0a0a; color: #dc1f3a; }"
-            "#tool { padding: 3px 7px; color: #a2a2a2; font-size: 10pt; }"
-            "#tool:disabled { color: #4a4a4a; border-color: #1d1d1d; }"
-            "#addPage, #addProject { border: none; border-top: 1px solid #262626; text-align: left; padding: 8px 16px; }"
-            "#addProject { color: #a2a2a2; }"
-            "QTableWidget { background: #131211; color: #f2f2f2; gridline-color: #262626; border: 1px solid #262626; }"
-            "QTableWidget::item:selected { background: #262626; color: #ffffff; }"
-            "QHeaderView::section { background: #0a0a0a; color: #686868; border: 1px solid #262626; padding: 3px 6px; }"
-            "QTableCornerButton::section { background: #0a0a0a; border: 1px solid #262626; }"
-            "QTableWidget QLineEdit { border: 1px solid #dc1f3a; padding: 0; }"
-            "#sheet { background: #131211; color: #a2a2a2; border-top: 1px solid #262626; }"
-            "#back { color: #686868; padding: 8px 32px; border-top: 1px solid #262626; }"
+            "QMainWindow, QTextEdit, QTextBrowser, QStatusBar, QDialog { background: #000000; color: #f5f5f5; }"
+            "#pages { background: #000000; border-right: 1px solid #242424; }"
+            "QLabel { color: #f5f5f5; }"
+            "QTextEdit, QLineEdit { selection-background-color: #2e2e2e; selection-color: #f5f5f5; }"
+            "QLineEdit { background: #111111; color: #f5f5f5; border: 1px solid #242424; border-radius: 10px; padding: 0 12px; min-height: 34px; max-height: 34px; }"
+            "QLineEdit:hover { border-color: #383838; }"
+            "QLineEdit:focus { border-color: #f5f5f5; }"
+            "QTreeWidget { background: #000000; color: #a8a8a8; padding: 8px 8px 4px; border: none; outline: none; }"
+            "QTreeWidget::branch { background: #000000; }"
+            "QTreeWidget::branch:selected, QTreeWidget::branch:hover { background: #000000; }"
+            "QTreeWidget::item { padding: 4px 10px; margin: 1px 0; border-radius: 8px; }"
+            "QTreeWidget::item:hover { background: #141414; color: #f5f5f5; }"
+            "QTreeWidget::item:selected { background: #1e1e1e; color: #f5f5f5; }"
+            "#sideFoot { background: #000000; border-top: 1px solid #242424; }"
+            "#tools { background: #000000; border-bottom: 1px solid #242424; }"
+            "QPushButton { background: transparent; color: #a8a8a8; border: 1px solid transparent; border-radius: 8px; padding: 6px 12px; }"
+            "QPushButton:hover { background: #1e1e1e; color: #f5f5f5; }"
+            "#bar { background: #111111; border-bottom: 1px solid #242424; }"
+            "QStatusBar { color: #a8a8a8; background: #000000; border-top: 1px solid #242424; padding: 0 12px; min-height: 26px; }"
+            "QSplitter::handle { background: #242424; }"
+            "QSplitter::handle:hover { background: #f5f5f5; }"
+            "QListWidget { background: #111111; color: #a8a8a8; border: none; border-bottom: 1px solid #242424; padding: 6px; }"
+            "QListWidget::item { padding: 6px 10px; border-radius: 8px; }"
+            "QListWidget::item:hover { background: #1e1e1e; color: #f5f5f5; }"
+            "QListWidget::item:selected { background: #262626; color: #f5f5f5; }"
+            "#tool { background: #111111; border: 1px solid #242424; padding: 0 11px; min-height: 30px; max-height: 30px; color: #f5f5f5; font-size: 9.5pt; border-radius: 8px; }"
+            "#tool:hover { background: #1e1e1e; border-color: #383838; color: #f5f5f5; }"
+            "#tool:pressed { background: #262626; }"
+            "#tool:disabled { background: #0a0a0a; border-color: #1c1c1c; color: #787878; }"
+            "#addPage, #addProject { border: none; border-radius: 8px; text-align: left; padding: 0 10px; min-height: 32px; max-height: 32px; font-weight: 500; }"
+            "#addPage { color: #f5f5f5; }"
+            "#addProject { color: #a8a8a8; }"
+            "QTableWidget { background: #111111; color: #f5f5f5; gridline-color: #242424; border: 1px solid #242424; border-radius: 8px; }"
+            "QTableWidget::item:selected { background: #1e1e1e; color: #f5f5f5; }"
+            "QHeaderView::section { background: #000000; color: #a8a8a8; border: 1px solid #242424; padding: 4px 8px; }"
+            "QTableCornerButton::section { background: #000000; border: 1px solid #242424; }"
+            "QTableWidget QLineEdit { border: 1px solid #f5f5f5; border-radius: 4px; padding: 0; }"
+            "#sheet { background: #111111; color: #a8a8a8; border-top: 1px solid #242424; }"
+            "#back { color: #a8a8a8; padding: 8px 32px; border-top: 1px solid #242424; }"
             "#reader { padding: 0; }"
-            "#ask { background: #131211; border-top: 2px solid #dc1f3a; }"
-            "#ask QPlainTextEdit { background: #131211; color: #f2f2f2; }"
-            "#ask QPushButton:disabled { color: #4a4a4a; }"
-            "#welcome, #welcome QScrollArea, #welcome QScrollArea > QWidget > QWidget { background: #0a0a0a; }"
-            "#title { color: #dc1f3a; font-size: 34pt; font-weight: bold; }"
-            "#quiet { color: #686868; }" "#problem { color: #ff4057; }"
-            "#welcome QPushButton:checked { border-color: #dc1f3a; color: #dc1f3a; }"
-            "#welcome QPushButton:focus { border-color: #a2a2a2; }"
-            "#start { background: #dc1f3a; color: #ffffff; border: none; padding: 10px 24px; }"
-            "#start:hover { background: #f23652; }"
-            "QCheckBox { color: #f2f2f2; spacing: 8px; }"
-            "QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #686868; }"
-            "QCheckBox::indicator:checked { background: #dc1f3a; border-color: #dc1f3a; }"
-            "QScrollBar:vertical { background: #0a0a0a; width: 10px; margin: 0; }"
-            "QScrollBar::handle:vertical { background: #262626; min-height: 24px; }"
+            "#ask { background: #111111; border-top: 1px solid #242424; }"
+            "#ask QPlainTextEdit { background: #000000; color: #f5f5f5; border: 1px solid #242424; border-radius: 8px; }"
+            "#ask QPushButton:disabled { color: #525252; }"
+            "#welcome, #welcome QScrollArea, #welcome QScrollArea > QWidget > QWidget { background: #000000; }"
+            "#title { color: #f5f5f5; font-size: 30pt; font-weight: 600; }"
+            "#quiet { color: #a8a8a8; }" "#problem { color: #f87171; }"
+            "#welcome QPushButton { border: 1px solid #242424; background: #111111; color: #f5f5f5; }"
+            "#welcome QPushButton:hover { border-color: #383838; background: #1e1e1e; }"
+            "#welcome QPushButton:checked { border-color: #f5f5f5; color: #000000; background: #f5f5f5; }"
+            "#welcome QPushButton:focus { border-color: #f5f5f5; }"
+            "#welcome QPushButton#start, #start { background: #f5f5f5; color: #000000; border: 1px solid #f5f5f5; border-radius: 10px; padding: 10px 24px; font-weight: 600; }"
+            "#welcome QPushButton#start:hover, #start:hover { background: #ffffff; border-color: #ffffff; }"
+            "QSpinBox { background: #111111; color: #f5f5f5; border: 1px solid #242424; border-radius: 8px; padding: 5px 10px; }"
+            "QSpinBox:hover { border-color: #383838; }"
+            "QSpinBox:focus { border-color: #f5f5f5; }"
+            "QCheckBox { color: #f5f5f5; spacing: 8px; }"
+            "QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid #383838; border-radius: 4px; background: #111111; }"
+            "QCheckBox::indicator:checked { background: #f5f5f5; border-color: #f5f5f5; }"
+            "QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }"
+            "QScrollBar::handle:vertical { background: #242424; min-height: 24px; border-radius: 5px; margin: 2px; }"
+            "QScrollBar::handle:vertical:hover { background: #383838; }"
             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
-            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }" "QListWidget#offer { border: 1px solid #dc1f3a; }"
-            "QMenu { background: #131211; color: #f2f2f2; border: 1px solid #262626; }"
-            "QMenu::item { padding: 6px 18px; }"
-            "QMenu::item:selected { background: #262626; color: #dc1f3a; }");
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"
+            "QListWidget#offer { border: 1px solid #383838; border-radius: 10px; }"
+            "QMenu { background: #111111; color: #f5f5f5; border: 1px solid #242424; border-radius: 10px; padding: 4px; }"
+            "QMenu::item { padding: 6px 14px; border-radius: 6px; }"
+            "QMenu::item:selected { background: #1e1e1e; color: #f5f5f5; }");
         QPalette colors = reader->palette();
-        colors.setColor(QPalette::Link, QColor("#dc1f3a"));
+        colors.setColor(QPalette::Link, QColor("#f5f5f5"));
         reader->setPalette(colors);
 
         // Live outline panel (Ctrl+O)
@@ -821,7 +861,8 @@ struct Window : QMainWindow {
     }
 
     void insertBlock(const QString &name) {
-        if (!ref || readingOn) return;
+        if (!ref) return;
+        if (readingOn) toggleReading();
         blocks::insert(editor, name);
         editor->setFocus();
     }
@@ -1352,12 +1393,12 @@ private:
         QDialog dlg(this);
         dlg.setWindowTitle("scar");
         dlg.setStyleSheet(
-            "QDialog { background: #0a0a0a; border: 1px solid #dc1f3a; color: #f2f2f2; }"
-            "QLabel { border: none; color: #f2f2f2; }"
-            "QPushButton { background: #131211; color: #f2f2f2; border: 1px solid #262626; padding: 7px 18px; }"
-            "QPushButton:hover { border-color: #dc1f3a; }"
-            "QPushButton#yes { background: #dc1f3a; color: #0a0a0a; border: 1px solid #dc1f3a; font-weight: bold; }"
-            "QPushButton#yes:hover { background: #f23652; }");
+            "QDialog { background: #111111; border: 1px solid #242424; border-radius: 10px; color: #f5f5f5; }"
+            "QLabel { border: none; color: #f5f5f5; }"
+            "QPushButton { background: transparent; color: #a8a8a8; border: 1px solid #242424; border-radius: 8px; padding: 7px 18px; }"
+            "QPushButton:hover { background: #1e1e1e; color: #f5f5f5; border-color: #383838; }"
+            "QPushButton#yes { background: #f5f5f5; color: #000000; border: 1px solid #f5f5f5; font-weight: 600; }"
+            "QPushButton#yes:hover { background: #ffffff; }");
         auto *lay = new QVBoxLayout(&dlg);
         lay->setContentsMargins(20, 18, 20, 18);
         lay->setSpacing(14);
@@ -1366,11 +1407,11 @@ private:
         auto *badge = new QLabel("?");
         badge->setAlignment(Qt::AlignCenter);
         badge->setFixedSize(36, 36);
-        badge->setStyleSheet("background: #dc1f3a; color: #0a0a0a; font-size: 16pt; font-weight: bold;");
+        badge->setStyleSheet("background: #1e1e1e; color: #f5f5f5; border-radius: 10px; font-size: 16pt; font-weight: 600;");
         auto *col = new QVBoxLayout;
         col->setSpacing(4);
         auto *head = new QLabel(tag.toUpper());
-        head->setStyleSheet("color: #dc1f3a; font-size: 10pt; font-weight: bold; letter-spacing: 1px;");
+        head->setStyleSheet("color: #a8a8a8; font-size: 10pt; font-weight: 600; letter-spacing: 0.5px;");
         auto *msg = new QLabel(message);
         msg->setWordWrap(true);
         col->addWidget(head);
@@ -1397,10 +1438,10 @@ private:
         QDialog dlg(this);
         dlg.setWindowTitle(title);
         dlg.setStyleSheet(
-            "QDialog { background: #0a0a0a; border: 1px solid #dc1f3a; color: #f2f2f2; }"
-            "QLabel { border: none; color: #f2f2f2; }"
-            "QPushButton { background: #dc1f3a; color: #0a0a0a; border: none; padding: 7px 20px; font-weight: bold; }"
-            "QPushButton:hover { background: #f23652; }");
+            "QDialog { background: #111111; border: 1px solid #f87171; border-radius: 10px; color: #f5f5f5; }"
+            "QLabel { border: none; color: #f5f5f5; }"
+            "QPushButton { background: #f5f5f5; color: #000000; border: none; border-radius: 8px; padding: 7px 20px; font-weight: 600; }"
+            "QPushButton:hover { background: #ffffff; }");
         auto *lay = new QVBoxLayout(&dlg);
         lay->setContentsMargins(20, 18, 20, 18);
         lay->setSpacing(14);
@@ -1409,11 +1450,11 @@ private:
         auto *badge = new QLabel("!");
         badge->setAlignment(Qt::AlignCenter);
         badge->setFixedSize(36, 36);
-        badge->setStyleSheet("background: #ff4057; color: #0a0a0a; font-size: 16pt; font-weight: bold;");
+        badge->setStyleSheet("background: #2b1616; color: #f87171; border-radius: 10px; font-size: 16pt; font-weight: 600;");
         auto *col = new QVBoxLayout;
         col->setSpacing(4);
         auto *head = new QLabel(title.toUpper());
-        head->setStyleSheet("color: #ff4057; font-size: 10pt; font-weight: bold; letter-spacing: 1px;");
+        head->setStyleSheet("color: #f87171; font-size: 10pt; font-weight: 600; letter-spacing: 0.5px;");
         auto *msg = new QLabel(message);
         msg->setWordWrap(true);
         col->addWidget(head);
@@ -1494,7 +1535,7 @@ private:
             QTextCursor c(block);
             QTextBlockFormat format = block.blockFormat();
             const bool code = format.hasProperty(QTextFormat::BlockCodeFence) || format.hasProperty(QTextFormat::BlockCodeLanguage);
-            if (code) format.setBackground(QColor("#131211"));
+            if (code) format.setBackground(QColor("#111111"));
             else if (!c.currentTable()) {
                 if (format.headingLevel()) format.setTopMargin(18);
                 format.setBottomMargin(block.textList() && block.next().textList() ? 2 : 10);
@@ -1508,7 +1549,7 @@ private:
                 link.setPosition(at);
                 link.setPosition(at + length, QTextCursor::KeepAnchor);
                 QTextCharFormat accent;
-                accent.setForeground(QColor("#dc1f3a"));
+                accent.setForeground(QColor("#f5f5f5"));
                 link.mergeCharFormat(accent);
             }
         }
@@ -1540,7 +1581,7 @@ private:
         for (const QTextCursor &at : matches()) {
             QTextEdit::ExtraSelection one;
             one.cursor = at;
-            one.format.setBackground(QColor("#5a1620"));
+            one.format.setBackground(QColor("#2e2e2e"));
             marked << one;
         }
         view()->setExtraSelections(marked);
@@ -1648,7 +1689,7 @@ private:
         QStringList anchors;
         if (ref)
             for (const QString &name : page::backlinks(root, *ref))
-                anchors << "<a style='color:#dc1f3a' href=\"" + name.toHtmlEscaped() + "\">" + name.toHtmlEscaped() + "</a>";
+                anchors << "<a style='color:#f5f5f5' href=\"" + name.toHtmlEscaped() + "\">" + name.toHtmlEscaped() + "</a>";
         back->setText(lang::t("Linked from: ", "Verlinkt von: ") + anchors.join(", "));
         back->setVisible(!anchors.isEmpty() && !focused);
     }
@@ -1881,13 +1922,15 @@ private:
             for (auto it = listing.begin(); it != listing.end(); ++it) {
                 auto *project = new QTreeWidgetItem(tree, {it.key()});
                 QFont bold = tree->font();
-                bold.setBold(true);
+                bold.setWeight(QFont::DemiBold);
                 project->setFont(0, bold);
-                project->setForeground(0, QColor("#f2f2f2"));
+                project->setForeground(0, QColor("#f5f5f5"));
+                project->setSizeHint(0, QSize(0, 34));
                 const bool shell = store::shellNotes(root, it.key());
                 for (qsizetype i = 0; i < it.value().size(); ++i) {
                     auto *item = new QTreeWidgetItem(project, {shell ? titles.value(i) : it.value()[i]});
                     item->setData(0, Qt::UserRole, it.value()[i]);
+                    item->setSizeHint(0, QSize(0, 30));
                     if (shell) item->setToolTip(0, it.value()[i]);
                 }
                 project->setExpanded(!closed.contains(it.key()));

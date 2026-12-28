@@ -28,7 +28,7 @@ struct Markdown : QSyntaxHighlighter {
                 qsizetype n = 1;
                 while (i + n < end && format(int(i + n)) == f) ++n;
                 f.setUnderlineStyle(QTextCharFormat::WaveUnderline);
-                f.setUnderlineColor(QColor("#ff4d5e"));
+                f.setUnderlineColor(QColor("#f87171"));
                 setFormat(int(i), int(n), f);
                 i += n;
             }
@@ -36,7 +36,7 @@ struct Markdown : QSyntaxHighlighter {
     }
 
     void markdown(const QString &line) {
-        const QColor text("#f2f2f2"), accent("#dc1f3a"), dim("#686868"), muted("#a2a2a2");
+        const QColor text("#f5f5f5"), accent("#c2c2c2"), dim("#a8a8a8"), muted("#c2c2c2");
         // The block state holds the open fence: its length, negative for tildes, 0 for none.
         const int before = previousBlockState() == -1 ? 0 : previousBlockState();  // -1: no block before
         const auto fence = page::fenceAt(line);
@@ -50,7 +50,7 @@ struct Markdown : QSyntaxHighlighter {
 
         QTextCharFormat code;
         code.setForeground(muted);
-        code.setBackground(QColor("#131211"));
+        code.setBackground(QColor("#111111"));
         if (before || after) { setFormat(0, line.size(), code); return; }
 
         QTextCharFormat mark;
@@ -497,12 +497,12 @@ struct Editor : QTextEdit {
         if (document()->isEmpty() && !hint.isEmpty()) {
             QPainter p(viewport());
             brand::drawEmptyPage(p, viewport()->size());
-            p.setPen(QColor("#686868"));
+            p.setPen(QColor("#a8a8a8"));
             const int margin = int(document()->documentMargin());
             p.drawText(viewport()->rect().adjusted(margin, margin, -margin, 0), Qt::AlignTop | Qt::TextWordWrap, hint);
         }
         if (!lit || !hasFocus()) return;
         const QRect at = cursorRect();
-        QPainter(viewport()).fillRect(at.x(), at.y(), 2, at.height(), QColor("#f2f2f2"));
+        QPainter(viewport()).fillRect(at.x(), at.y(), 2, at.height(), QColor("#f5f5f5"));
     }
 };
